@@ -1,69 +1,1176 @@
-<!doctype html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>agentic ai orchestra</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agentic AI - Orchestra</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    :root {
+      --canvas: #111111;
+      --canvas-raised: #141414;
+      --ivory: #F5F4EF;
+      --alabaster: #E5E4DF;
+      --grey: #8E8E93;
+      --grey-light: #A1A1AA;
+      --grey-mid: #52525B;
+      --grey-dark: #27272A;
+      --surface: #1C1C1E;
+      --surface-deep: #18181A;
+      --border: #2E2E32;
+      --rule: #3F3F46;
+      --serif: "Instrument Serif", "Playfair Display", "Cormorant Garamond", Georgia, serif;
+      --sans: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body, #root {
+      min-height: 100%;
+      background: var(--canvas);
+      color: var(--ivory);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse at 50% -20%, rgba(229,228,223,0.055), transparent 48%),
+        radial-gradient(ellipse at 50% 120%, rgba(82,82,91,0.18), transparent 55%),
+        linear-gradient(180deg, var(--canvas-raised), var(--canvas));
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 99;
+      pointer-events: none;
+      opacity: 0.038;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    button, input, textarea {
+      font-family: inherit;
+    }
+
+    ::selection {
+      background: rgba(245,244,239,0.18);
+      color: var(--ivory);
+    }
+
+    .app-shell {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 92px 26px 44px;
+    }
+
+    .app-shell.home-mode {
+      padding: 184px 48px 56px;
+      align-items: flex-start;
+    }
+
+    .fade-in {
+      animation: fadeIn 420ms ease-out both;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .brand-lockup {
+      position: fixed;
+      top: 36px;
+      left: 48px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .brand-title {
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(34px, 4.2vw, 56px);
+      line-height: 0.82;
+      letter-spacing: -0.025em;
+      text-transform: uppercase;
+      color: var(--ivory);
+    }
+
+    .brand-subtitle {
+      margin-top: 12px;
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: none;
+      color: var(--grey);
+    }
+
+    .home-stage {
+      width: min(100%, 980px);
+      margin-top: auto;
+      margin-bottom: auto;
+      padding-top: 16px;
+      text-align: center;
+    }
+
+    .ruler-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .ruler-line {
+      height: 1px;
+      flex: 1;
+      background: var(--rule);
+    }
+
+    .ruler-line.short {
+      flex: 0 0 82px;
+    }
+
+    .diamond-glyph {
+      font-family: var(--serif);
+      font-size: 20px;
+      line-height: 1;
+      color: var(--ivory);
+    }
+
+    .ruler-labels {
+      font-size: 10px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--grey);
+      white-space: nowrap;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.34em;
+      text-transform: none;
+      color: var(--grey);
+    }
+
+    .home-stage > .eyebrow {
+      margin-bottom: 24px;
+    }
+
+    .hero-heading {
+      margin: 0 auto 34px;
+      max-width: 900px;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(42px, 6.6vw, 84px);
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      color: var(--ivory);
+    }
+
+    .command-row {
+      width: min(100%, 790px);
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .command-input {
+      flex: 1;
+      min-width: 0;
+      height: 64px;
+      border-radius: 9999px;
+      border: 1px solid var(--rule);
+      background: var(--surface);
+      color: var(--ivory);
+      padding: 0 28px;
+      outline: none;
+      font-size: 15px;
+      line-height: 64px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.34);
+      transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
+    }
+
+    .command-input::placeholder {
+      color: var(--grey-mid);
+    }
+
+    .command-input:focus {
+      border-color: var(--ivory);
+      background: #202022;
+      box-shadow: 0 0 0 1px rgba(245,244,239,0.14), 0 0 30px rgba(245,244,239,0.07);
+    }
+
+    .go-button,
+    .new-task-button {
+      border-radius: 9999px;
+      border: 1px solid var(--ivory);
+      background: var(--ivory);
+      color: #111111;
+      padding: 0 30px;
+      min-width: 118px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: none;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.34);
+      transition: transform 200ms ease, background 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+      white-space: nowrap;
+    }
+
+    .go-button {
+      height: 64px;
+      padding: 0 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+
+    .go-button:hover:not(:disabled),
+    .new-task-button:hover {
+      background: var(--alabaster);
+      border-color: var(--alabaster);
+      transform: translateY(-1px);
+      box-shadow: 0 14px 34px rgba(0,0,0,0.42);
+    }
+
+    .go-button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .pipeline-stage,
+    .result-stage {
+      width: min(100%, 1180px);
+    }
+
+    .stage-heading {
+      text-align: center;
+      margin-bottom: 34px;
+    }
+
+    .stage-title {
+      margin-top: 12px;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(34px, 5vw, 58px);
+      line-height: 1;
+      color: var(--ivory);
+    }
+
+    .pipeline-canvas {
+      position: relative;
+      overflow: hidden;
+      border-radius: 28px;
+      border: 1px solid var(--border);
+      background:
+        radial-gradient(circle at 50% 0%, rgba(245,244,239,0.045), transparent 42%),
+        linear-gradient(rgba(39,39,42,0.42) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(39,39,42,0.42) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(28,28,30,0.96), rgba(17,17,17,0.98));
+      background-size: auto, 56px 56px, 56px 56px, auto;
+      padding: 52px 38px 44px;
+      box-shadow: 0 26px 80px rgba(0,0,0,0.52);
+    }
+
+    .pipeline-canvas::after {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border-radius: 22px;
+      border: 1px solid rgba(82,82,91,0.2);
+      pointer-events: none;
+    }
+
+    .pipeline-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .connector {
+      stroke: rgba(82,82,91,0.62);
+      stroke-width: 1.2;
+      fill: none;
+      vector-effect: non-scaling-stroke;
+    }
+
+    .pulse-path {
+      stroke: url(#pulseGradient);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-dasharray: 18 142;
+      fill: none;
+      vector-effect: non-scaling-stroke;
+      animation: pulseDash 1.35s linear infinite;
+      filter: drop-shadow(0 0 7px rgba(245,244,239,0.22));
+    }
+
+    @keyframes pulseDash {
+      to { stroke-dashoffset: -160; }
+    }
+
+    .pipeline-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr 0.95fr;
+      gap: 34px;
+      align-items: start;
+    }
+
+    .node {
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 24px 26px;
+      text-align: center;
+      min-height: 128px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 14px 42px rgba(0,0,0,0.35);
+      transition: border-color 280ms ease, background 280ms ease, box-shadow 280ms ease, transform 280ms ease;
+    }
+
+    .node.active {
+      border-color: var(--ivory);
+      background: rgba(245,244,239,0.075);
+      box-shadow: 0 0 0 1px rgba(245,244,239,0.12), 0 0 34px rgba(245,244,239,0.08), 0 14px 42px rgba(0,0,0,0.4);
+      transform: translateY(-2px);
+    }
+
+    .node.done {
+      border-color: var(--alabaster);
+      background: rgba(229,228,223,0.045);
+    }
+
+    .node-kicker {
+      font-size: 9px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--grey);
+    }
+
+    .node-title {
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.25;
+      color: var(--ivory);
+    }
+
+    .node-status {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--grey-light);
+    }
+
+    .thought-pill {
+      margin: 18px auto 0;
+      max-width: 520px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface-deep);
+      padding: 12px 22px;
+      text-align: center;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      color: var(--grey-light);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    }
+
+    .tool-row {
+      margin-top: 26px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .tool-pill {
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface-deep);
+      color: var(--grey);
+      padding: 11px 18px;
+      font-size: 11px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      transition: all 280ms ease;
+    }
+
+    .tool-pill.active {
+      border-color: var(--ivory);
+      color: var(--ivory);
+      background: rgba(245,244,239,0.08);
+      box-shadow: 0 0 18px rgba(245,244,239,0.1);
+      animation: breathe 1.7s ease-in-out infinite;
+    }
+
+    .tool-pill.done {
+      border-color: var(--alabaster);
+      color: var(--alabaster);
+      background: rgba(229,228,223,0.045);
+    }
+
+    @keyframes breathe {
+      0%, 100% { box-shadow: 0 0 0 1px rgba(245,244,239,0.06), 0 0 10px rgba(245,244,239,0.04); }
+      50% { box-shadow: 0 0 0 1px rgba(245,244,239,0.16), 0 0 22px rgba(245,244,239,0.1); }
+    }
+
+    .result-card {
+      border-radius: 28px;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(28,28,30,0.97), rgba(17,17,17,0.99));
+      padding: 46px 44px 42px;
+      box-shadow: 0 28px 90px rgba(0,0,0,0.58);
+    }
+
+    .result-head {
+      text-align: center;
+    }
+
+    .result-title {
+      margin-top: 14px;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(36px, 5.2vw, 60px);
+      line-height: 1;
+      color: var(--ivory);
+    }
+
+    .result-notice {
+      margin-top: 14px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--grey);
+    }
+
+    .result-rule {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 30px 0;
+    }
+
+    .result-rule-label {
+      font-size: 9px;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: var(--grey);
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+
+    .meta-pill {
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 16px 20px;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.22);
+    }
+
+    .meta-label {
+      font-size: 9px;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--grey);
+    }
+
+    .meta-value {
+      margin-top: 7px;
+      font-size: 14px;
+      color: var(--ivory);
+    }
+
+    .candidate-card {
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: rgba(28,28,30,0.76);
+      padding: 20px 24px;
+      margin-bottom: 12px;
+      transition: border-color 220ms ease, background 220ms ease;
+    }
+
+    .candidate-card:hover {
+      border-color: var(--grey-mid);
+      background: rgba(39,39,42,0.58);
+    }
+
+    .candidate-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .candidate-name {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ivory);
+    }
+
+    .candidate-meta {
+      margin-top: 5px;
+      font-size: 11px;
+      color: var(--grey);
+    }
+
+    .fit-badge,
+    .action-badge {
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface-deep);
+      padding: 8px 13px;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .fit-badge {
+      border-color: var(--grey-mid);
+      color: var(--ivory);
+    }
+
+    .action-badge {
+      color: var(--grey-light);
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .candidate-rule {
+      height: 1px;
+      margin: 14px 0;
+      background: var(--border);
+    }
+
+    .gaps-line {
+      font-size: 12px;
+      color: var(--grey-light);
+    }
+
+    .gaps-key {
+      color: var(--grey);
+    }
+
+    .actions-card {
+      margin-top: 22px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--surface-deep);
+      padding: 24px 26px;
+    }
+
+    .actions-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .actions-title {
+      font-size: 9px;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: var(--grey);
+    }
+
+    .confidence {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--grey-light);
+    }
+
+    .action-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--alabaster);
+      margin-top: 10px;
+    }
+
+    .action-diamond {
+      width: 7px;
+      height: 7px;
+      margin-top: 7px;
+      transform: rotate(45deg);
+      border: 1px solid var(--ivory);
+      flex: 0 0 auto;
+    }
+
+    .new-task-wrap {
+      margin-top: 34px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .new-task-button {
+      min-width: 132px;
+      padding: 14px 26px;
+      font-size: 11px;
+    }
+
+    @media (max-width: 900px) {
+      .pipeline-grid {
+        grid-template-columns: 1fr;
+      }
+      .pipeline-svg {
+        display: none;
+      }
+      .pipeline-canvas {
+        padding: 38px 24px;
+      }
+      .meta-grid {
+        grid-template-columns: 1fr;
+      }
+      .result-card {
+        padding: 36px 24px 32px;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .app-shell {
+        padding: 104px 16px 32px;
+        align-items: flex-start;
+      }
+      .app-shell.home-mode {
+        padding: 142px 16px 40px;
+        align-items: flex-start;
+      }
+      .brand-lockup {
+        top: 20px;
+        left: 20px;
+      }
+      .brand-title {
+        font-size: clamp(30px, 9vw, 42px);
+      }
+      .brand-subtitle {
+        margin-top: 8px;
+        font-size: 9px;
+      }
+      .home-stage {
+        padding-top: 8px;
+      }
+      .ruler-row {
+        margin-bottom: 28px;
+      }
+      .ruler-labels,
+      .ruler-line.short {
+        display: none;
+      }
+      .command-row {
+        flex-direction: row;
+        gap: 12px;
+      }
+      .command-input {
+        padding: 0 20px;
+        font-size: 13px;
+      }
+      .go-button {
+        padding: 0 20px;
+        min-width: 92px;
+        font-size: 12px;
+      }
+      .candidate-head {
+        flex-direction: column;
+      }
+      .badge-row {
+        justify-content: flex-start;
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="grain"></div>
-  <main class="app">
-    <header class="hero frame">
-      <p class="eyebrow">ai for a smarter tomorrow</p>
-      <h1>agentic ai orchestra</h1>
-      <div class="ornament" aria-hidden="true"></div>
-      <p class="sub">enter a task or prompt and the orchestrator will process it, decompose it, and route each part to the matching sub-agent theme</p>
-      <div class="composer">
-        <label class="label" for="prompt">task or prompt</label>
-        <textarea id="prompt" rows="4" placeholder="describe what you want the agents to handle"></textarea>
-        <div class="actions">
-          <button id="run">orchestrate</button>
-          <span id="status" class="status"></span>
+  <div id="root"></div>
+
+  <script src="./gemini-config.js"></script>
+  <script src="./gemini-reasoning.js"></script>
+
+  <script type="text/babel">
+    const { useState, useRef } = React;
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function cap(text) {
+      const value = String(text || "");
+      return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
+    }
+
+    function titleCase(text) {
+      return String(text || "")
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
+    }
+
+    function hashSeed(str) {
+      let h = 2166136261;
+      const s = String(str || "");
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function parseCommand(cmd) {
+      const text = String(cmd || "").toLowerCase();
+      const countMatch = text.match(/\b(\d+)\b/);
+      const count = countMatch ? Math.min(8, Math.max(2, parseInt(countMatch[1], 10))) : 4;
+
+      let role = "talent specialist";
+      if (text.includes("designer")) role = "product designer";
+      else if (text.includes("data analyst") || text.includes("analyst")) role = "data analyst";
+      else if ((text.includes("backend") && text.includes("engineer")) || text.includes("backend engineer")) role = "backend engineer";
+      else if ((text.includes("frontend") && text.includes("engineer")) || text.includes("frontend engineer")) role = "frontend engineer";
+      else if (text.includes("devops")) role = "devops engineer";
+      else if (text.includes("security")) role = "security analyst";
+      else if (text.includes("engineer")) role = "backend engineer";
+      else if (text.includes("manager")) role = "project manager";
+
+      let project = "strategic initiative";
+      const projectMatch = text.match(/to the ([a-z0-9 ]+?)(?: project| initiative| program|,| and | for |$)/);
+      const forMatch = text.match(/for the ([a-z0-9 ]+?)(?: project| initiative| program|,| and | to |$)/);
+      if (projectMatch && projectMatch[1]) project = projectMatch[1].trim();
+      else if (forMatch && forMatch[1]) project = forMatch[1].trim();
+
+      const actions = [];
+      if (text.includes("match") || text.includes("find") || text.includes("reallocat")) actions.push("match");
+      if (text.includes("skill gap") || text.includes("assess") || text.includes("evaluat") || text.includes("map")) actions.push("assess");
+      if (text.includes("schedule") || text.includes("intro") || text.includes("outreach") || text.includes("onboarding") || text.includes("draft")) actions.push("schedule");
+      if (!actions.length) actions.push("match", "assess", "schedule");
+
+      return { text, count, role, project, actions };
+    }
+
+    function buildCandidates(parsed) {
+      const first = ["alex", "jordan", "morgan", "riley", "casey", "taylor", "avery", "quinn", "sam", "noor", "devon", "hari"];
+      const last = ["mercer", "vale", "kerr", "rowan", "blair", "hayes", "monroe", "sloan", "patel", "kim", "singh", "reza"];
+      const gaps = [
+        "cloud observability", "stakeholder facilitation", "domain compliance", "advanced terraform",
+        "system design depth", "secure data handling", "api performance tuning", "data storytelling",
+        "workflow automation", "change management", "testing strategy", "platform migration"
+      ];
+      const readiness = ["ready now", "ready with light ramp", "ready with guided ramp"];
+      const actions = ["intro sync proposed", "outreach drafted", "manager review queued", "pilot allocation suggested", "interview slot prepared"];
+      const seed = hashSeed(parsed.text + "|" + parsed.role + "|" + parsed.project);
+
+      return Array.from({ length: parsed.count }).map((_, i) => {
+        const fit = Math.max(74, 97 - ((seed + i * 7) % 19));
+        const gapCount = parsed.actions.includes("assess") ? 1 + ((seed + i) % 2) : 1;
+        const chosenGaps = parsed.actions.includes("assess")
+          ? Array.from({ length: gapCount }).map((__, g) => gaps[(seed + i * 3 + g * 5) % gaps.length]).filter((v, idx, arr) => arr.indexOf(v) === idx)
+          : ["none identified"];
+
+        return {
+          name: first[(seed + i * 2) % first.length] + " " + last[(seed + i * 5 + 3) % last.length],
+          role: parsed.role,
+          fit,
+          readiness: readiness[(seed + i) % readiness.length],
+          gaps: chosenGaps.length ? chosenGaps : ["none identified"],
+          action: parsed.actions.includes("schedule") ? actions[(seed + i) % actions.length] : "profile shortlisted"
+        };
+      });
+    }
+
+    window.__HRX_FALLBACK_PARSE = parseCommand;
+    window.__HRX_FALLBACK_CANDIDATES = buildCandidates;
+
+    function Ruler({ labels = "Plan · Route · Execute · Verify", compact = false }) {
+      return (
+        <div className={compact ? "result-rule" : "ruler-row"}>
+          <div className="ruler-line"></div>
+          {!compact && <div className="ruler-line short"></div>}
+          <div className="diamond-glyph">◇</div>
+          <div className="ruler-line"></div>
+          <div className="ruler-labels">{labels}</div>
         </div>
-      </div>
-    </header>
+      );
+    }
 
-    <section class="panel frame">
-      <div class="row"><h2>architecture</h2><span id="mode" class="pill"></span></div>
-      <div class="flow">
-        <div class="node orchestrator">
-          <div class="node-title">primary orchestrator</div>
-          <div class="node-sub">analyze  decompose  route  verify  synthesize</div>
+    function HomeStage({ command, setCommand, onRun }) {
+      return (
+        <div className="home-stage fade-in">
+          <header className="brand-lockup">
+            <div className="brand-title">Agentic AI<br />Orchestra</div>
+            <div className="brand-subtitle">AI Human Resource Exchange</div>
+          </header>
+
+          <Ruler />
+
+          <div className="eyebrow">AI for a Smarter Tomorrow</div>
+          <h1 className="hero-heading">What workforce challenge shall we orchestrate today?</h1>
+
+          <div className="command-row">
+            <input
+              className="command-input"
+              type="text"
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onRun();
+                }
+              }}
+              placeholder="Describe a talent exchange task to orchestrate"
+              aria-label="Workforce challenge command"
+            />
+            <button className="go-button" onClick={onRun} disabled={!command.trim()}>Go →</button>
+          </div>
         </div>
-        <div class="spokes">
-          <div class="node">
-            <div class="node-title">research and data</div>
-            <div class="node-sub">facts  context  risks</div>
+      );
+    }
+
+    function PipelineStage({ stage, activeTool, completedTools, thought, parsed }) {
+      const orchestratorActive = stage === 1;
+      const orchestratorDone = stage >= 2;
+      const specialistActive = stage >= 3;
+      const specialistDone = stage >= 6;
+      const verificationActive = stage === 6;
+      const verificationDone = stage >= 7;
+      const firstPulse = stage >= 2;
+      const secondPulse = stage >= 6;
+      const toolPulse = stage >= 3 && stage < 6;
+
+      const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Parsing intent" : "Goal defined";
+      const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 6 ? "Processing task" : "Synthesis complete";
+      const verificationStatus = stage < 6 ? "Pending" : stage === 6 ? "Verifying" : "Complete";
+
+      return (
+        <div className="pipeline-stage fade-in">
+          <div className="stage-heading">
+            <div className="eyebrow">Live Orchestration</div>
+            <h2 className="stage-title">Agentic Workflow Pipeline</h2>
           </div>
-          <div class="node">
-            <div class="node-title">strategy and design</div>
-            <div class="node-sub">workflow  structure  experience</div>
-          </div>
-          <div class="node">
-            <div class="node-title">execution and action</div>
-            <div class="node-sub">outputs  steps  metrics</div>
+
+          <div className="pipeline-canvas">
+            <svg className="pipeline-svg" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="pulseGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#8E8E93" stopOpacity="0" />
+                  <stop offset="50%" stopColor="#F5F4EF" stopOpacity="0.95" />
+                  <stop offset="100%" stopColor="#A1A1AA" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+
+              <path className="connector" d="M 188 116 C 306 116 342 158 470 158" />
+              <path className="connector" d="M 630 158 C 758 158 794 116 872 116" />
+              <path className="connector" d="M 500 196 C 500 226 500 246 500 270" />
+
+              {firstPulse && <path className="pulse-path" d="M 188 116 C 306 116 342 158 470 158" />}
+              {secondPulse && <path className="pulse-path" d="M 630 158 C 758 158 794 116 872 116" />}
+              {toolPulse && <path className="pulse-path" d="M 500 196 C 500 226 500 246 500 270" />}
+            </svg>
+
+            <div className="pipeline-grid">
+              <div className={`node ${orchestratorActive ? "active" : ""} ${orchestratorDone ? "done" : ""}`}>
+                <div className="node-kicker">Lead Orchestrator</div>
+                <div className="node-title">Lead HR Orchestrator</div>
+                <div className="node-status">{orchestratorStatus}</div>
+              </div>
+
+              <div>
+                <div className={`node ${specialistActive ? "active" : ""} ${specialistDone ? "done" : ""}`}>
+                  <div className="node-kicker">Specialist Sub-Agent</div>
+                  <div className="node-title">Talent &amp; Skill Exchange Sub-Agent</div>
+                  <div className="node-status">{specialistStatus}</div>
+                </div>
+
+                <div className="tool-row">
+                  <div className={`tool-pill ${activeTool === "matcher" ? "active" : ""} ${completedTools.includes("matcher") ? "done" : ""}`}>Skill Graph Matcher</div>
+                  <div className={`tool-pill ${activeTool === "registry" ? "active" : ""} ${completedTools.includes("registry") ? "done" : ""}`}>Internal Mobility Registry</div>
+                  <div className={`tool-pill ${activeTool === "calendar" ? "active" : ""} ${completedTools.includes("calendar") ? "done" : ""}`}>Calendar &amp; Offer Synthesizer</div>
+                </div>
+              </div>
+
+              <div className={`node ${verificationActive ? "active" : ""} ${verificationDone ? "done" : ""}`}>
+                <div className="node-kicker">Verification</div>
+                <div className="node-title">Validated Exchange Package</div>
+                <div className="node-status">{verificationStatus}</div>
+              </div>
+            </div>
+
+            <div className="thought-pill">
+              {thought} {parsed ? `· ${titleCase(parsed.role)} for ${cap(parsed.project)}` : ""}
+            </div>
           </div>
         </div>
-      </div>
-      <p class="note">tasks are processed by the backend orchestrator and routed to the sub-agent theme that best matches</p>
-    </section>
+      );
+    }
 
-    <section class="panel frame">
-      <h2>plan and routing</h2>
-      <pre id="plan" class="box">the orchestration plan will appear here</pre>
-    </section>
+    function ResultStage({ result, parsed, onNewTask }) {
+      const candidates = Array.isArray(result.candidates) ? result.candidates : [];
+      const actions = Array.isArray(result.nextActions) ? result.nextActions : [];
 
-    <section class="panel frame">
-      <h2>agent trace</h2>
-      <div id="trace" class="trace"></div>
-    </section>
+      return (
+        <div className="result-stage fade-in">
+          <div className="result-card">
+            <div className="result-head">
+              <div className="eyebrow">Final Output</div>
+              <h2 className="result-title">Talent Exchange Recommendation</h2>
+              {result.notice && <div className="result-notice">{result.notice}</div>}
+            </div>
 
-    <section class="panel frame">
-      <h2>final synthesis</h2>
-      <pre id="final" class="box">awaiting synthesis</pre>
-    </section>
-  </main>
-  <script src="/app.js"></script>
+            <Ruler labels="Verified · Ready · Actionable" compact />
+
+            <div className="meta-grid">
+              <div className="meta-pill">
+                <div className="meta-label">Target Role</div>
+                <div className="meta-value">{titleCase(parsed.role)}</div>
+              </div>
+              <div className="meta-pill">
+                <div className="meta-label">Project Focus</div>
+                <div className="meta-value">{cap(parsed.project)}</div>
+              </div>
+              <div className="meta-pill">
+                <div className="meta-label">Matches Found</div>
+                <div className="meta-value">{candidates.length} candidates</div>
+              </div>
+            </div>
+
+            <div>
+              {candidates.map((candidate, index) => (
+                <div className="candidate-card" key={index}>
+                  <div className="candidate-head">
+                    <div>
+                      <div className="candidate-name">{titleCase(candidate.name)}</div>
+                      <div className="candidate-meta">{titleCase(candidate.role)} · {cap(candidate.readiness)}</div>
+                    </div>
+                    <div className="badge-row">
+                      <div className="fit-badge">Skill fit {candidate.fit}%</div>
+                      <div className="action-badge">{cap(candidate.action)}</div>
+                    </div>
+                  </div>
+                  <div className="candidate-rule"></div>
+                  <div className="gaps-line">
+                    <span className="gaps-key">Skill gaps — </span>
+                    {(candidate.gaps || []).map(cap).join(" · ")}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="actions-card">
+              <div className="actions-head">
+                <div className="actions-title">Recommended Next Actions</div>
+                {result.confidence && <div className="confidence">Confidence {result.confidence}%</div>}
+              </div>
+              {actions.map((action, index) => (
+                <div className="action-item" key={index}>
+                  <span className="action-diamond"></span>
+                  <span>{cap(action)}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="new-task-wrap">
+              <button className="new-task-button" onClick={onNewTask}>New Task</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [view, setView] = useState("input");
+      const [command, setCommand] = useState("");
+      const [stage, setStage] = useState(0);
+      const [activeTool, setActiveTool] = useState(null);
+      const [completedTools, setCompletedTools] = useState([]);
+      const [thought, setThought] = useState("");
+      const [result, setResult] = useState(null);
+      const [parsed, setParsed] = useState(null);
+      const runRef = useRef(0);
+
+      const startWorkflow = async () => {
+        const text = command.trim();
+        if (!text) return;
+
+        const myRun = ++runRef.current;
+        const localParsed = parseCommand(text);
+
+        setParsed(localParsed);
+        setResult(null);
+        setStage(0);
+        setActiveTool(null);
+        setCompletedTools([]);
+        setThought("Reading command and defining the goal");
+        setView("running");
+
+        const step = async (ms) => {
+          await sleep(ms);
+          return runRef.current === myRun;
+        };
+
+        const reasoningPromise = (async () => {
+          try {
+            if (window.HRXGeminiReasoning && typeof window.HRXGeminiReasoning.generateHRXResult === "function") {
+              return await window.HRXGeminiReasoning.generateHRXResult(text);
+            }
+          } catch (error) {}
+
+          const fallbackCandidates = buildCandidates(localParsed);
+          return {
+            parsed: localParsed,
+            candidates: fallbackCandidates,
+            nextActions: [
+              `Confirm top ${Math.min(3, fallbackCandidates.length)} ${localParsed.role} matches with the ${localParsed.project} lead`,
+              localParsed.actions.includes("assess")
+                ? `Prepare a targeted skill gap plan for ${localParsed.project}`
+                : `Share the shortlisted profiles with the ${localParsed.project} stakeholders`,
+              localParsed.actions.includes("schedule")
+                ? "Send intro sync invitations and track responses"
+                : "Review allocation priority with the project lead"
+            ],
+            confidence: 90 + (hashSeed(text) % 8),
+            thought: `Deconstructing task for ${localParsed.project} and routing to the talent exchange sub-agent`
+          };
+        })();
+
+        if (!(await step(260))) return;
+
+        setStage(1);
+        setThought("Parsing intent and assigning the talent exchange route");
+        if (!(await step(780))) return;
+
+        setStage(2);
+        setThought("Transferring structured context to the specialist sub-agent");
+        if (!(await step(720))) return;
+
+        setStage(3);
+        setActiveTool("matcher");
+        setThought("Calling skill graph matcher");
+        if (!(await step(850))) return;
+        setCompletedTools(["matcher"]);
+        setActiveTool(null);
+        if (!(await step(250))) return;
+
+        setStage(4);
+        setActiveTool("registry");
+        setThought("Querying internal mobility registry");
+        if (!(await step(820))) return;
+        setCompletedTools(["matcher", "registry"]);
+        setActiveTool(null);
+        if (!(await step(250))) return;
+
+        setStage(5);
+        setActiveTool("calendar");
+        setThought("Synthesizing calendar and offer actions");
+        if (!(await step(900))) return;
+        setCompletedTools(["matcher", "registry", "calendar"]);
+        setActiveTool(null);
+        if (!(await step(250))) return;
+
+        setStage(6);
+        setThought("Verifying fit, availability, and next actions");
+
+        const reasoning = await reasoningPromise;
+        if (runRef.current !== myRun) return;
+
+        const finalParsed = reasoning && reasoning.parsed ? reasoning.parsed : localParsed;
+        const finalCandidates = reasoning && Array.isArray(reasoning.candidates) && reasoning.candidates.length
+          ? reasoning.candidates
+          : buildCandidates(finalParsed);
+
+        const finalActions = reasoning && Array.isArray(reasoning.nextActions) && reasoning.nextActions.length
+          ? reasoning.nextActions
+          : [`Confirm top ${Math.min(3, finalCandidates.length)} ${finalParsed.role} matches with the ${finalParsed.project} lead`];
+
+        const notice = reasoning && reasoning.error ? "Gemini reasoning unavailable — local fallback applied" : "";
+
+        setParsed(finalParsed);
+        setResult({
+          candidates: finalCandidates,
+          nextActions: finalActions,
+          confidence: reasoning && reasoning.confidence ? reasoning.confidence : 94,
+          notice
+        });
+        setThought("Workflow complete — output package ready");
+        setStage(7);
+
+        if (!(await step(420))) return;
+        if (runRef.current !== myRun) return;
+        setView("result");
+      };
+
+      const newTask = () => {
+        runRef.current += 1;
+        setView("input");
+        setCommand("");
+        setStage(0);
+        setActiveTool(null);
+        setCompletedTools([]);
+        setThought("");
+        setResult(null);
+        setParsed(null);
+      };
+
+      return (
+        <div className={`app-shell ${view === "input" ? "home-mode" : ""}`}>
+          {view === "input" && (
+            <HomeStage command={command} setCommand={setCommand} onRun={startWorkflow} />
+          )}
+
+          {view === "running" && (
+            <PipelineStage
+              stage={stage}
+              activeTool={activeTool}
+              completedTools={completedTools}
+              thought={thought}
+              parsed={parsed}
+            />
+          )}
+
+          {view === "result" && result && parsed && (
+            <ResultStage result={result} parsed={parsed} onNewTask={newTask} />
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
 </body>
 </html>

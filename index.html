@@ -75,14 +75,54 @@
       position: relative;
       min-height: 100vh;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 92px 26px 44px;
+      flex-direction: column;
+      padding: 0;
     }
 
-    .app-shell.home-mode {
-      padding: 184px 48px 56px;
+    .stage-viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 56px 26px;
+    }
+
+    .top-header {
+      flex: 0 0 auto;
+      width: 100%;
+      display: flex;
       align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 30px 48px 14px;
+    }
+
+    .brand-lockup {
+      min-width: 0;
+    }
+
+    .header-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 4px;
+      padding: 10px 16px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: rgba(28, 28, 30, 0.58);
+      color: var(--grey-light);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .header-diamond {
+      width: 6px;
+      height: 6px;
+      transform: rotate(45deg);
+      border: 1px solid var(--ivory);
     }
 
     .fade-in {
@@ -94,46 +134,55 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    .brand-lockup {
-      position: fixed;
-      top: 36px;
-      left: 48px;
-      z-index: 20;
-      pointer-events: none;
-    }
-
     .brand-title {
       font-family: var(--serif);
       font-style: italic;
       font-weight: 400;
-      font-size: clamp(34px, 4.2vw, 56px);
-      line-height: 0.82;
+      font-size: clamp(28px, 3.2vw, 44px);
+      line-height: 0.86;
       letter-spacing: -0.025em;
       text-transform: uppercase;
       color: var(--ivory);
     }
 
     .brand-subtitle {
-      margin-top: 12px;
-      font-size: 11px;
+      margin-top: 10px;
+      font-size: 10px;
       letter-spacing: 0.22em;
       text-transform: none;
       color: var(--grey);
     }
 
     .home-stage {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 48px 72px;
+    }
+
+    .hero-inner {
       width: min(100%, 980px);
-      margin-top: auto;
-      margin-bottom: auto;
-      padding-top: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(26px, 3.4vh, 38px);
       text-align: center;
+    }
+
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
     }
 
     .ruler-row {
       display: flex;
       align-items: center;
       gap: 16px;
-      margin-bottom: 32px;
+      width: 100%;
     }
 
     .ruler-line {
@@ -168,12 +217,8 @@
       color: var(--grey);
     }
 
-    .home-stage > .eyebrow {
-      margin-bottom: 24px;
-    }
-
     .hero-heading {
-      margin: 0 auto 34px;
+      margin: 0;
       max-width: 900px;
       font-family: var(--serif);
       font-style: italic;
@@ -186,10 +231,11 @@
 
     .command-row {
       width: min(100%, 790px);
-      margin: 0 auto;
+      margin: 0;
       display: flex;
       align-items: center;
       gap: 12px;
+      flex: 0 0 auto;
     }
 
     .command-input {
@@ -203,7 +249,7 @@
       padding: 0 28px;
       outline: none;
       font-size: 15px;
-      line-height: 64px;
+      line-height: 1.2;
       box-shadow: 0 12px 36px rgba(0,0,0,0.34);
       transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
     }
@@ -256,6 +302,13 @@
     .go-button:disabled {
       opacity: 0.42;
       cursor: not-allowed;
+    }
+
+    .command-input:focus-visible,
+    .go-button:focus-visible,
+    .new-task-button:focus-visible {
+      outline: 2px solid var(--ivory);
+      outline-offset: 3px;
     }
 
     .pipeline-stage,
@@ -645,12 +698,22 @@
     }
 
     .new-task-button {
-      min-width: 132px;
-      padding: 14px 26px;
+      min-width: 150px;
+      height: 56px;
+      padding: 0 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       font-size: 11px;
     }
 
     @media (max-width: 900px) {
+      .top-header {
+        padding: 26px 32px 12px;
+      }
+      .home-stage {
+        padding: 18px 32px 56px;
+      }
       .pipeline-grid {
         grid-template-columns: 1fr;
       }
@@ -669,30 +732,32 @@
     }
 
     @media (max-width: 680px) {
-      .app-shell {
-        padding: 104px 16px 32px;
-        align-items: flex-start;
-      }
-      .app-shell.home-mode {
-        padding: 142px 16px 40px;
-        align-items: flex-start;
-      }
-      .brand-lockup {
-        top: 20px;
-        left: 20px;
+      .top-header {
+        padding: 22px 20px 10px;
       }
       .brand-title {
-        font-size: clamp(30px, 9vw, 42px);
+        font-size: clamp(26px, 8vw, 38px);
       }
       .brand-subtitle {
         margin-top: 8px;
         font-size: 9px;
       }
-      .home-stage {
-        padding-top: 8px;
+      .header-status {
+        margin-top: 0;
+        padding: 8px 12px;
+        font-size: 9px;
       }
-      .ruler-row {
-        margin-bottom: 28px;
+      .home-stage {
+        padding: 18px 20px 44px;
+      }
+      .hero-inner {
+        gap: 26px;
+      }
+      .hero-copy {
+        gap: 14px;
+      }
+      .hero-heading {
+        font-size: clamp(38px, 10vw, 56px);
       }
       .ruler-labels,
       .ruler-line.short {
@@ -710,6 +775,10 @@
         padding: 0 20px;
         min-width: 92px;
         font-size: 12px;
+      }
+      .new-task-button {
+        min-width: 132px;
+        padding: 0 20px;
       }
       .candidate-head {
         flex-direction: column;
@@ -829,35 +898,50 @@
       );
     }
 
+    function TopHeader() {
+      return (
+        <header className="top-header">
+          <div className="brand-lockup">
+            <div className="brand-title">Agentic AI<br />Orchestra</div>
+            <div className="brand-subtitle">AI Human Resource Exchange</div>
+          </div>
+
+          <div className="header-status" aria-label="System status">
+            <span className="header-diamond" aria-hidden="true"></span>
+            <span>System ready</span>
+          </div>
+        </header>
+      );
+    }
+
     function HomeStage({ command, setCommand, onRun }) {
       return (
         <div className="home-stage fade-in">
-          <header className="brand-lockup">
-            <div className="brand-title">Agentic AI<br />Orchestra</div>
-            <div className="brand-subtitle">AI Human Resource Exchange</div>
-          </header>
+          <div className="hero-inner">
+            <Ruler />
 
-          <Ruler />
+            <div className="hero-copy">
+              <div className="eyebrow">AI for a Smarter Tomorrow</div>
+              <h1 className="hero-heading">What workforce challenge shall we orchestrate today?</h1>
+            </div>
 
-          <div className="eyebrow">AI for a Smarter Tomorrow</div>
-          <h1 className="hero-heading">What workforce challenge shall we orchestrate today?</h1>
-
-          <div className="command-row">
-            <input
-              className="command-input"
-              type="text"
-              value={command}
-              onChange={(event) => setCommand(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  onRun();
-                }
-              }}
-              placeholder="Describe a talent exchange task to orchestrate"
-              aria-label="Workforce challenge command"
-            />
-            <button className="go-button" onClick={onRun} disabled={!command.trim()}>Go →</button>
+            <div className="command-row">
+              <input
+                className="command-input"
+                type="text"
+                value={command}
+                onChange={(event) => setCommand(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    onRun();
+                  }
+                }}
+                placeholder="Describe a talent exchange task to orchestrate"
+                aria-label="Workforce challenge command"
+              />
+              <button className="go-button" onClick={onRun} disabled={!command.trim()}>Go →</button>
+            </div>
           </div>
         </div>
       );
@@ -1006,7 +1090,7 @@
             </div>
 
             <div className="new-task-wrap">
-              <button className="new-task-button" onClick={onNewTask}>New Task</button>
+              <button className="new-task-button" onClick={onNewTask}>← New Task</button>
             </div>
           </div>
         </div>
@@ -1148,23 +1232,30 @@
       };
 
       return (
-        <div className={`app-shell ${view === "input" ? "home-mode" : ""}`}>
+        <div className="app-shell">
           {view === "input" && (
-            <HomeStage command={command} setCommand={setCommand} onRun={startWorkflow} />
+            <>
+              <TopHeader />
+              <HomeStage command={command} setCommand={setCommand} onRun={startWorkflow} />
+            </>
           )}
 
           {view === "running" && (
-            <PipelineStage
-              stage={stage}
-              activeTool={activeTool}
-              completedTools={completedTools}
-              thought={thought}
-              parsed={parsed}
-            />
+            <main className="stage-viewport">
+              <PipelineStage
+                stage={stage}
+                activeTool={activeTool}
+                completedTools={completedTools}
+                thought={thought}
+                parsed={parsed}
+              />
+            </main>
           )}
 
           {view === "result" && result && parsed && (
-            <ResultStage result={result} parsed={parsed} onNewTask={newTask} />
+            <main className="stage-viewport">
+              <ResultStage result={result} parsed={parsed} onNewTask={newTask} />
+            </main>
           )}
         </div>
       );

@@ -449,6 +449,61 @@
       color: var(--grey-light);
     }
 
+    .planning-window {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: rgba(24,24,26,0.92);
+      padding: 18px;
+      text-align: left;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.24);
+    }
+
+    .planning-title {
+      margin-bottom: 14px;
+      color: var(--grey);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .planning-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      margin-top: 10px;
+      color: var(--grey-mid);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .planning-item.current {
+      color: var(--ivory);
+    }
+
+    .planning-item.done {
+      color: var(--grey-light);
+    }
+
+    .planning-marker {
+      width: 7px;
+      height: 7px;
+      margin-top: 4px;
+      border: 1px solid var(--grey-mid);
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+
+    .planning-item.current .planning-marker {
+      border-color: var(--ivory);
+      background: var(--ivory);
+    }
+
+    .planning-item.done .planning-marker {
+      border-color: var(--alabaster);
+      background: var(--alabaster);
+    }
+
     .thought-pill {
       margin: 18px auto 0;
       max-width: 520px;
@@ -953,17 +1008,47 @@
     function PipelineStage({ stage, activeTool, completedTools, thought, parsed }) {
       const orchestratorActive = stage === 1;
       const orchestratorDone = stage >= 2;
-      const specialistActive = stage >= 3;
-      const specialistDone = stage >= 9;
+      const specialistActive = stage >= 3 && stage < 10;
+      const specialistDone = stage >= 10;
       const verificationActive = stage === 9;
       const verificationDone = stage >= 10;
-      const firstPulse = stage >= 2;
-      const secondPulse = stage >= 8;
+      const firstPulse = stage >= 2 && stage < 10;
+      const secondPulse = stage >= 8 && stage < 10;
       const toolPulse = stage >= 3 && stage < 8;
 
       const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Parsing intent" : "Goal defined";
-      const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 9 ? "Processing task" : "Synthesis complete";
+      const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 10 ? "Processing task" : "Synthesis complete";
       const verificationStatus = stage < 9 ? "Pending" : stage === 9 ? "Verifying" : "Complete";
+      const planningStatus = (start, finish) => stage >= finish ? "done" : stage >= start ? "current" : "queued";
+
+      const orchestratorPlan = [
+        { label: "Interpret the skill exchange request", start: 1, finish: 2 },
+        { label: "Analyze participant profiles and availability", start: 3, finish: 4 },
+        { label: "Identify learning goals and skill gaps", start: 4, finish: 5 },
+        { label: "Match complementary expertise", start: 5, finish: 6 },
+        { label: "Prepare personalized learning plans", start: 7, finish: 8 }
+      ];
+      const verificationPlan = [
+        { label: "Resolve scheduling conflicts", start: 6, finish: 7 },
+        { label: "Validate compatibility and learning objectives", start: 7, finish: 8 },
+        { label: "Prepare simulated sessions and invitations", start: 8, finish: 9 },
+        { label: "Evaluate progress and recommend follow-ups", start: 9, finish: 10 }
+      ];
+
+      const PlanningWindow = ({ title, items }) => (
+        <div className="planning-window">
+          <div className="planning-title">{title}</div>
+          {items.map((item) => {
+            const status = planningStatus(item.start, item.finish);
+            return (
+              <div className={`planning-item ${status}`} key={item.label}>
+                <span className="planning-marker" aria-hidden="true"></span>
+                <span>{item.label}</span>
+              </div>
+            );
+          })}
+        </div>
+      );
 
       return (
         <div className="pipeline-stage fade-in">
@@ -992,10 +1077,13 @@
             </svg>
 
             <div className="pipeline-grid">
-              <div className={`node ${orchestratorActive ? "active" : ""} ${orchestratorDone ? "done" : ""}`}>
-                <div className="node-kicker">Lead Orchestrator</div>
-                <div className="node-title">Lead Orchestrator</div>
-                <div className="node-status">{orchestratorStatus}</div>
+              <div>
+                <div className={`node ${orchestratorActive ? "active" : ""} ${orchestratorDone ? "done" : ""}`}>
+                  <div className="node-kicker">Lead Orchestrator</div>
+                  <div className="node-title">Lead Orchestrator</div>
+                  <div className="node-status">{orchestratorStatus}</div>
+                </div>
+                <PlanningWindow title="Orchestrator Plan" items={orchestratorPlan} />
               </div>
 
               <div>
@@ -1016,10 +1104,13 @@
                 </div>
               </div>
 
-              <div className={`node ${verificationActive ? "active" : ""} ${verificationDone ? "done" : ""}`}>
-                <div className="node-kicker">Verification</div>
-                <div className="node-title">Validated Exchange Package</div>
-                <div className="node-status">{verificationStatus}</div>
+              <div>
+                <div className={`node ${verificationActive ? "active" : ""} ${verificationDone ? "done" : ""}`}>
+                  <div className="node-kicker">Verification</div>
+                  <div className="node-title">Validated Exchange Package</div>
+                  <div className="node-status">{verificationStatus}</div>
+                </div>
+                <PlanningWindow title="Validation Plan" items={verificationPlan} />
               </div>
             </div>
 

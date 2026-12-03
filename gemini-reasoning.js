@@ -6,21 +6,6 @@
     return String(text || "").replace(/\./g, "").toLowerCase().trim();
   }
 
-  function hashSeed(str) {
-    let h = 2166136261;
-    const s = String(str || "");
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  }
-
-  function pick(arr, seed, offset) {
-    if (!arr || !arr.length) return "";
-    return arr[(seed + offset) % arr.length];
-  }
-
   function safeJsonParse(text) {
     if (!text) return null;
     const trimmed = String(text).trim();
@@ -39,67 +24,50 @@
   function normalizeResult(raw, command) {
     const fallback = window.__HRX_FALLBACK_PARSE ? window.__HRX_FALLBACK_PARSE(command) : {
       text: clean(command),
-      count: 4,
-      role: "talent specialist",
-      project: "strategic initiative",
-      actions: ["match", "assess", "schedule"]
+      count: 0,
+      role: "",
+      project: "",
+      actions: []
     };
 
     const hasRaw = raw && typeof raw === "object";
     const rawParsed = hasRaw && raw.parsed && typeof raw.parsed === "object" ? raw.parsed : {};
+    const parsedCount = parseInt(rawParsed.count, 10);
     let parsed = {
       text: clean(command),
-      count: Math.min(8, Math.max(2, parseInt(rawParsed.count, 10) || fallback.count)),
+      count: Number.isFinite(parsedCount) ? Math.max(0, parsedCount) : fallback.count,
       role: clean(rawParsed.role || fallback.role),
       project: clean(rawParsed.project || fallback.project),
       actions: Array.isArray(rawParsed.actions) && rawParsed.actions.length
         ? rawParsed.actions.map(clean).filter(Boolean).slice(0, 4)
-        : fallback.actions
+        : []
     };
-    const cmd = clean(command);
-    if (parsed.project === "fintech cloud migration" && !cmd.includes("fintech")) parsed.project = fallback.project;
-    if (parsed.role === "backend engineer" && !cmd.includes("backend engineer") && !cmd.includes("backend")) parsed.role = fallback.role;
 
     const rawCandidates = Array.isArray(raw && raw.candidates) ? raw.candidates : [];
-    let candidates = rawCandidates.slice(0, parsed.count).map((c, i) => {
+    let candidates = rawCandidates.map((c) => {
       const gaps = Array.isArray(c && c.gaps) ? c.gaps.map(clean).filter(Boolean) : [];
-      const fit = Math.min(99, Math.max(60, parseInt(c && c.fit, 10) || (92 - i)));
+      const fitValue = parseInt(c && c.fit, 10);
       return {
-        name: clean((c && c.name) || ("candidate " + (i + 1))),
-        role: clean((c && c.role) || parsed.role),
-        fit,
-        readiness: clean((c && c.readiness) || "ready with guided ramp"),
-        gaps: gaps.length ? gaps.slice(0, 3) : ["none identified"],
-        action: clean((c && c.action) || "profile shortlisted"),
-        compatibility: clean((c && c.compatibility) || (fit >= 92 ? "high compatibility" : fit >= 84 ? "good compatibility" : "conditional compatibility")),
-        availability: clean((c && c.availability) || "available next week"),
-        conflict: clean((c && c.conflict) || "no scheduling conflict"),
-        learningPlan: clean((c && c.learningPlan) || "3-session mentorship plan"),
-        progress: clean((c && c.progress) || "baseline set; biweekly evaluation scheduled")
+        name: clean(c && c.name),
+        role: clean(c && c.role),
+        fit: Number.isFinite(fitValue) ? fitValue : null,
+        readiness: clean(c && c.readiness),
+        gaps,
+        action: clean(c && c.action),
+        compatibility: clean(c && c.compatibility),
+        availability: clean(c && c.availability),
+        conflict: clean(c && c.conflict),
+        learningPlan: clean(c && c.learningPlan),
+        progress: clean(c && c.progress)
       };
     });
 
-    if (!candidates.length) {
-      candidates = window.__HRX_FALLBACK_CANDIDATES ? window.__HRX_FALLBACK_CANDIDATES(parsed) : [];
-    }
-    if (candidates.length < parsed.count && window.__HRX_FALLBACK_CANDIDATES) {
-      const extra = window.__HRX_FALLBACK_CANDIDATES(parsed);
-      for (let i = candidates.length; i < parsed.count && i < extra.length; i++) candidates.push(extra[i]);
-    }
-    candidates = candidates.slice(0, parsed.count);
-
     const rawActions = Array.isArray(raw && raw.nextActions) ? raw.nextActions : [];
-    const nextActions = (rawActions.length ? rawActions : [
-      "confirm top matches with project lead for " + parsed.project,
-      "launch targeted upskilling plan for flagged skill gaps before full allocation",
-      "send intro sync invites and track responses within 24 hours"
-    ]).map(clean).filter(Boolean).slice(0, 5);
+    const nextActions = rawActions.map(clean).filter(Boolean).slice(0, 5);
 
-    const confidence = Math.min(99, Math.max(70, parseInt(raw && raw.confidence, 10) || (90 + (hashSeed(command) % 8))));
-    let thought = clean((raw && raw.thought) || ("deconstructing task for " + parsed.project + " and routing to talent exchange sub-agent"));
-    if (thought.includes("fintech cloud migration") && !clean(command).includes("fintech")) {
-      thought = clean("deconstructing task for " + parsed.project + " and routing to talent exchange sub-agent");
-    }
+    const confidenceValue = parseInt(raw && raw.confidence, 10);
+    const confidence = Number.isFinite(confidenceValue) ? Math.min(100, Math.max(0, confidenceValue)) : null;
+    const thought = clean(raw && raw.thought);
 
     return { parsed, candidates, nextActions, confidence, thought };
   }
@@ -110,7 +78,6 @@
       return { error: "missing gemini api key", ...normalizeResult({}, command) };
     }
 
-    const seed = hashSeed(clean(command));
     const prompt = [
       "you are the reasoning engine for an ai human resource exchange workflow",
       "analyze the user command and return only valid json with no markdown and no extra text",
@@ -119,20 +86,21 @@
       "use this exact shape:",
       "{",
       '  "thought": "short orchestration thought",',
-      '  "parsed": { "count": 4, "role": "backend engineer", "project": "fintech cloud migration", "actions": ["match","assess","schedule"] },',
-      '  "candidates": [ { "name": "alex mercer", "role": "backend engineer", "fit": 96, "readiness": "ready now", "gaps": ["cloud observability"], "action": "intro sync proposed", "compatibility": "high compatibility", "availability": "available next week", "conflict": "no scheduling conflict", "learningPlan": "3-session mentorship plan", "progress": "baseline set; biweekly evaluation scheduled" } ],',
-      '  "nextActions": ["confirm top matches with project lead", "send simulated session invitations", "track progress with biweekly evaluation"],',
-      '  "confidence": 96',
+      '  "parsed": { "count": 0, "role": "", "project": "", "actions": [] },',
+      '  "candidates": [ { "name": "", "role": "", "fit": 0, "readiness": "", "gaps": [], "action": "", "compatibility": "", "availability": "", "conflict": "", "learningPlan": "", "progress": "" } ],',
+      '  "nextActions": [],',
+      '  "confidence": 0',
       "}",
       "rules:",
-      "- count should reflect the command and be between 2 and 8",
+      "- count must reflect the explicit requested participant count, or be 0 when no count is stated",
       "- candidates length must equal count",
-      "- infer role and project from the command; do not default to fintech cloud migration unless the command says so",
+      "- infer role and project only from the command",
       "- tailor gaps, readiness, and actions to the command intent",
       "- include availability and conflict resolution for every candidate",
       "- include a structured learningPlan and progress status for every candidate",
-      "- produce varied realistic candidate names and fit scores",
-      "- keep output realistic and concise",
+      "- use real data from the profiles or explicitly state unavailable fields",
+      "- never invent candidate names, scores, availability, conflicts, learning plans, or progress",
+      "- keep output factual and concise",
       "user command:",
       clean(command)
     ].join("\n");

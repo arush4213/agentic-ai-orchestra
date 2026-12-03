@@ -813,22 +813,12 @@
         .join(" ");
     }
 
-    function hashSeed(str) {
-      let h = 2166136261;
-      const s = String(str || "");
-      for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-      }
-      return h >>> 0;
-    }
-
     function parseCommand(cmd) {
       const text = String(cmd || "").toLowerCase();
       const countMatch = text.match(/\b(\d+)\b/);
-      const count = countMatch ? Math.min(8, Math.max(2, parseInt(countMatch[1], 10))) : 4;
+      const count = countMatch ? Math.min(8, Math.max(1, parseInt(countMatch[1], 10))) : 0;
 
-      let role = "talent specialist";
+      let role = "";
       if (text.includes("designer")) role = "product designer";
       else if (text.includes("data analyst") || text.includes("analyst")) role = "data analyst";
       else if ((text.includes("backend") && text.includes("engineer")) || text.includes("backend engineer")) role = "backend engineer";
@@ -838,7 +828,7 @@
       else if (text.includes("engineer")) role = "backend engineer";
       else if (text.includes("manager")) role = "project manager";
 
-      let project = "strategic initiative";
+      let project = "";
       const projectMatch = text.match(/to the ([a-z0-9 ]+?)(?: project| initiative| program|,| and | for |$)/);
       const forMatch = text.match(/for the ([a-z0-9 ]+?)(?: project| initiative| program|,| and | to |$)/);
       if (projectMatch && projectMatch[1]) project = projectMatch[1].trim();
@@ -848,56 +838,11 @@
       if (text.includes("match") || text.includes("find") || text.includes("reallocat")) actions.push("match");
       if (text.includes("skill gap") || text.includes("assess") || text.includes("evaluat") || text.includes("map")) actions.push("assess");
       if (text.includes("schedule") || text.includes("intro") || text.includes("outreach") || text.includes("onboarding") || text.includes("draft")) actions.push("schedule");
-      if (!actions.length) actions.push("match", "assess", "schedule");
 
       return { text, count, role, project, actions };
     }
 
-    function buildCandidates(parsed) {
-      const first = ["alex", "jordan", "morgan", "riley", "casey", "taylor", "avery", "quinn", "sam", "noor", "devon", "hari"];
-      const last = ["mercer", "vale", "kerr", "rowan", "blair", "hayes", "monroe", "sloan", "patel", "kim", "singh", "reza"];
-      const gaps = [
-        "cloud observability", "stakeholder facilitation", "domain compliance", "advanced terraform",
-        "system design depth", "secure data handling", "api performance tuning", "data storytelling",
-        "workflow automation", "change management", "testing strategy", "platform migration"
-      ];
-      const readiness = ["ready now", "ready with light ramp", "ready with guided ramp"];
-      const actions = ["intro sync proposed", "outreach drafted", "manager review queued", "pilot allocation suggested", "interview slot prepared"];
-      const availability = ["available next week", "available immediately", "available in 2 weeks"];
-      const conflicts = ["no scheduling conflict", "1 calendar conflict - resolved", "partial overlap - alternative slot proposed"];
-      const learningPlans = [
-        "2-week guided ramp with weekly checkpoints",
-        "3-session mentorship plan",
-        "4-week paired project learning plan",
-        "weekly upskilling sprint with a progress review"
-      ];
-      const seed = hashSeed(parsed.text + "|" + parsed.role + "|" + parsed.project);
-
-      return Array.from({ length: parsed.count }).map((_, i) => {
-        const fit = Math.max(74, 97 - ((seed + i * 7) % 19));
-        const gapCount = parsed.actions.includes("assess") ? 1 + ((seed + i) % 2) : 1;
-        const chosenGaps = parsed.actions.includes("assess")
-          ? Array.from({ length: gapCount }).map((__, g) => gaps[(seed + i * 3 + g * 5) % gaps.length]).filter((v, idx, arr) => arr.indexOf(v) === idx)
-          : ["none identified"];
-
-        return {
-          name: first[(seed + i * 2) % first.length] + " " + last[(seed + i * 5 + 3) % last.length],
-          role: parsed.role,
-          fit,
-          readiness: readiness[(seed + i) % readiness.length],
-          gaps: chosenGaps.length ? chosenGaps : ["none identified"],
-          action: parsed.actions.includes("schedule") ? actions[(seed + i) % actions.length] : "profile shortlisted",
-          compatibility: fit >= 92 ? "high compatibility" : fit >= 84 ? "good compatibility" : "conditional compatibility",
-          availability: availability[(seed + i) % availability.length],
-          conflict: conflicts[(seed + i) % conflicts.length],
-          learningPlan: learningPlans[(seed + i) % learningPlans.length],
-          progress: "baseline set; biweekly evaluation scheduled"
-        };
-      });
-    }
-
     window.__HRX_FALLBACK_PARSE = parseCommand;
-    window.__HRX_FALLBACK_CANDIDATES = buildCandidates;
 
     function Ruler({ labels = "Plan · Route · Execute · Verify", compact = false }) {
       return (
@@ -1078,12 +1023,12 @@
                     <div>
                       <div className="candidate-name">{titleCase(candidate.name)}</div>
                       <div className="candidate-meta">
-                        {titleCase(candidate.role)} · {cap(candidate.readiness)} · {cap(candidate.availability || "availability pending")} · {cap(candidate.compatibility || "compatibility pending")}
+                        {[titleCase(candidate.role), cap(candidate.readiness), cap(candidate.availability), cap(candidate.compatibility)].filter(Boolean).join(" · ")}
                       </div>
                     </div>
                     <div className="badge-row">
-                      <div className="fit-badge">Skill fit {candidate.fit}%</div>
-                      <div className="action-badge">{cap(candidate.action)}</div>
+                      {candidate.fit !== null && <div className="fit-badge">Skill fit {candidate.fit}%</div>}
+                      {candidate.action && <div className="action-badge">{cap(candidate.action)}</div>}
                     </div>
                   </div>
                   <div className="candidate-rule"></div>
@@ -1093,7 +1038,7 @@
                   </div>
                   <div className="gaps-line">
                     <span className="gaps-key">Conflict — </span>
-                    {cap(candidate.conflict || "schedule review pending")} · <span className="gaps-key">Learning plan — </span>{cap(candidate.learningPlan || "baseline plan pending")} · <span className="gaps-key">Progress — </span>{cap(candidate.progress || "evaluation scheduled")}
+                    {cap(candidate.conflict)} · <span className="gaps-key">Learning plan — </span>{cap(candidate.learningPlan)} · <span className="gaps-key">Progress — </span>{cap(candidate.progress)}
                   </div>
                 </div>
               ))}
@@ -1158,22 +1103,13 @@
             }
           } catch (error) {}
 
-          const fallbackCandidates = buildCandidates(localParsed);
           return {
             parsed: localParsed,
-            candidates: fallbackCandidates,
-            nextActions: [
-              `Confirm top ${Math.min(3, fallbackCandidates.length)} ${localParsed.role} matches with the ${localParsed.project} lead`,
-              localParsed.actions.includes("assess")
-                ? `Prepare a targeted skill gap plan for ${localParsed.project}`
-                : `Share the shortlisted profiles with the ${localParsed.project} stakeholders`,
-              localParsed.actions.includes("schedule")
-                ? "Send intro sync invitations and track responses"
-                : "Review allocation priority with the project lead",
-              "Create the first simulated learning session and schedule a progress check"
-            ],
-            confidence: 90 + (hashSeed(text) % 8),
-            thought: `Deconstructing task for ${localParsed.project} and routing to the talent exchange sub-agent`
+            candidates: [],
+            nextActions: [],
+            confidence: null,
+            thought: "Reasoning service unavailable",
+            error: "reasoning service unavailable"
           };
         })();
 
@@ -1245,11 +1181,11 @@
         const finalParsed = reasoning && reasoning.parsed ? reasoning.parsed : localParsed;
         const finalCandidates = reasoning && Array.isArray(reasoning.candidates) && reasoning.candidates.length
           ? reasoning.candidates
-          : buildCandidates(finalParsed);
+          : [];
 
         const finalActions = reasoning && Array.isArray(reasoning.nextActions) && reasoning.nextActions.length
           ? reasoning.nextActions
-          : [`Confirm top ${Math.min(3, finalCandidates.length)} ${finalParsed.role} matches with the ${finalParsed.project} lead`];
+          : [];
 
         const notice = reasoning && reasoning.error ? "Gemini reasoning unavailable — local fallback applied" : "";
 

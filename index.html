@@ -887,13 +887,13 @@
   <div id="root"></div>
 
   <script src="./gemini-config.js"></script>
+  <script src="./skill-swap-engine.js"></script>
   <script src="./gemini-reasoning.js"></script>
 
   <script type="text/babel">
     const { useState, useRef } = React;
 
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
     function cap(text) {
       const value = String(text || "");
       return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
@@ -956,9 +956,6 @@
           throw new Error(`Row ${index + 2} is missing ${missing.join(", ")}`);
         }
 
-        const fit = Number(row["Compatibility Score"]);
-        if (!Number.isFinite(fit)) throw new Error(`Row ${index + 2} has an invalid compatibility score`);
-
         return {
           id: String(row["Participant ID"] || ""),
           name: String(row.Name).trim(),
@@ -966,76 +963,10 @@
           skillsOffered: String(row["Skills Offered"]).split(";").map((value) => value.trim()).filter(Boolean),
           learningGoals: String(row["Learning Goals"]).split(";").map((value) => value.trim()).filter(Boolean),
           availability: String(row.Availability || "").trim(),
-          gaps: String(row["Skill Gaps"] || "").split(";").map((value) => value.trim()).filter(Boolean),
-          fit,
-          readiness: String(row.Readiness || "").trim(),
           conflict: String(row["Scheduling Conflict"] || "").trim(),
-          learningPlan: String(row["Learning Plan"] || "").trim(),
-          action: String(row["Next Action"] || "").trim(),
           progress: String(row.Progress || "").trim()
         };
       });
-    }
-
-    function profileSkillGapSubAgent(profiles, parsed) {
-      const stopWords = new Set(["the", "and", "for", "with", "find", "match", "participants", "participant", "skills", "skill", "exchange", "project", "available"]);
-      const terms = parsed.text.match(/[a-z0-9]+/g).filter((term) => term.length > 2 && !/^\d+$/.test(term) && !stopWords.has(term));
-
-      return profiles
-        .map((profile, index) => {
-          const searchable = [
-            profile.role,
-            ...profile.skillsOffered,
-            ...profile.learningGoals,
-            ...profile.gaps
-          ].join(" ").toLowerCase();
-          const roleMatch = parsed.role && profile.role.toLowerCase() === parsed.role ? 8 : 0;
-          const relevance = terms.reduce((score, term) => score + (searchable.includes(term) ? 1 : 0), 0);
-          return {
-            profile,
-            index,
-            relevance: roleMatch + relevance,
-            skillGaps: profile.gaps,
-            offeredSkills: profile.skillsOffered,
-            learningGoals: profile.learningGoals
-          };
-        });
-    }
-
-    function matchingLearningSubAgent(analyses, parsed) {
-      const requestedCount = parsed.count || 4;
-      const rankedAnalyses = analyses.map((analysis) => {
-        const complementaryMatches = analysis.learningGoals.filter((goal) =>
-          analyses.some((other) =>
-            other.profile.id !== analysis.profile.id &&
-            other.offeredSkills.some((skill) => {
-              const goalText = goal.toLowerCase();
-              const skillText = skill.toLowerCase();
-              return goalText.includes(skillText) || skillText.includes(goalText);
-            })
-          )
-        ).length;
-        return { ...analysis, complementaryMatches };
-      });
-
-      return rankedAnalyses
-        .sort((a, b) => b.relevance - a.relevance || b.complementaryMatches - a.complementaryMatches || b.profile.fit - a.profile.fit || a.index - b.index)
-        .slice(0, Math.min(requestedCount, analyses.length))
-        .map(({ profile, skillGaps }) => ({
-          name: profile.name,
-          role: profile.role,
-          fit: profile.fit,
-          readiness: profile.readiness,
-          gaps: skillGaps,
-          action: profile.action,
-          compatibility: profile.fit >= 92 ? "high compatibility" : profile.fit >= 84 ? "good compatibility" : "conditional compatibility",
-          availability: profile.availability,
-          conflict: profile.conflict,
-          learningPlan: profile.learningPlan,
-          progress: profile.progress,
-          skillsOffered: profile.skillsOffered,
-          learningGoals: profile.learningGoals
-        }));
     }
 
     function Ruler({ labels = "Profile · Match · Learn · Grow", compact = false }) {
@@ -1104,25 +1035,20 @@
       const orchestratorDone = stage >= 2;
       const profileAgentActive = stage >= 3 && stage < 5;
       const profileAgentDone = stage >= 5;
-      const planningAgentActive = stage >= 5 && stage < 10;
-      const planningAgentDone = stage >= 10;
+      const planningAgentActive = stage >= 5 && stage < 8;
+      const planningAgentDone = stage >= 8;
       const profilePulse = stage >= 3 && stage < 5;
-      const planningPulse = stage >= 5 && stage < 10;
+      const planningPulse = stage >= 5 && stage < 8;
 
-      const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Parsing intent" : "Goal defined";
-      const profileAgentStatus = stage < 3 ? "Awaiting participant context" : stage < 5 ? "Analyzing profiles and skill gaps" : stage < 10 ? "Handoff complete" : "Complete";
-      const planningAgentStatus = stage < 5 ? "Awaiting profile handoff" : stage < 9 ? "Matching and planning" : stage < 10 ? "Evaluating progress" : "Complete";
-      const completedPlanSteps = planningError || !orchestratorPlan.length
-        ? 0
-        : stage >= 10
-          ? orchestratorPlan.length
-          : Math.floor(Math.max(0, Math.min(1, (stage - 2) / 8)) * orchestratorPlan.length);
+      const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Planning request" : "Plan proposed";
+      const profileAgentStatus = stage < 3 ? "Awaiting participant context" : stage < 5 ? "Reading participant profiles" : stage < 8 ? "Profile data loaded" : "Complete";
+      const planningAgentStatus = stage < 5 ? "Awaiting profile handoff" : stage < 8 ? "Matching and planning" : "Recommendations ready";
 
       return (
         <div className="pipeline-stage fade-in">
           <div className="stage-heading">
-            <div className="eyebrow">Live Orchestration</div>
-            <h2 className="stage-title">Agentic Workflow Pipeline</h2>
+            <div className="eyebrow">Recommendation Workflow</div>
+            <h2 className="stage-title">Profile-to-match workflow</h2>
           </div>
 
           <div className="pipeline-canvas">
@@ -1145,25 +1071,25 @@
             <div className="pipeline-grid">
               <div className="profile-agent-column">
                 <div className={`node ${profileAgentActive ? "active" : ""} ${profileAgentDone ? "done" : ""}`}>
-                  <div className="node-kicker">Sub-Agent 1 · Profile Specialist</div>
-                  <div className="node-title">Profile &amp; Skill Gap Analyst</div>
+                  <div className="node-kicker">Participant data</div>
+                  <div className="node-title">Participant Profile Analysis</div>
                   <div className="node-status">{profileAgentStatus}</div>
                 </div>
 
                 <div className="tool-row">
                   <div className={`tool-pill ${activeTool === "profile" ? "active" : ""} ${completedTools.includes("profile") ? "done" : ""}`}>Profile Analysis</div>
-                  <div className={`tool-pill ${activeTool === "gaps" ? "active" : ""} ${completedTools.includes("gaps") ? "done" : ""}`}>Skill Gap Analysis</div>
+                  <div className={`tool-pill ${activeTool === "gaps" ? "active" : ""} ${completedTools.includes("gaps") ? "done" : ""}`}>Skills &amp; Goals</div>
                 </div>
               </div>
 
               <div className="orchestrator-column">
                 <div className={`node ${orchestratorActive ? "active" : ""} ${orchestratorDone ? "done" : ""}`}>
-                  <div className="node-kicker">Lead Orchestrator</div>
-                  <div className="node-title">Lead Orchestrator</div>
+                  <div className="node-kicker">Gemini API</div>
+                  <div className="node-title">Request Planner</div>
                   <div className="node-status">{orchestratorStatus}</div>
                 </div>
                 <div className="planning-window">
-                  <div className="planning-title">Gemini Orchestrator Plan</div>
+                  <div className="planning-title">Gemini's Proposed Plan</div>
                   {orchestratorSummary && (
                     <div className="planning-summary" aria-live="polite">
                       <span className="planning-summary-label">Decision summary</span>
@@ -1171,13 +1097,8 @@
                     </div>
                   )}
                   {orchestratorPlan.length > 0 && orchestratorPlan.map((item, index) => {
-                      const status = index < completedPlanSteps
-                        ? "done"
-                        : index === completedPlanSteps && !planningError && stage < 10
-                          ? "current"
-                          : "queued";
                       return (
-                        <div className={`planning-item ${status}`} key={`${index}-${item}`}>
+                        <div className="planning-item" key={`${index}-${item}`}>
                           <span className="planning-marker" aria-hidden="true"></span>
                           <span>{item}</span>
                         </div>
@@ -1196,17 +1117,15 @@
 
               <div className="planning-agent-column">
                 <div className={`node ${planningAgentActive ? "active" : ""} ${planningAgentDone ? "done" : ""}`}>
-                  <div className="node-kicker">Sub-Agent 2 · Exchange Planner</div>
-                  <div className="node-title">Matching &amp; Learning Planner</div>
+                  <div className="node-kicker">Local recommendation engine</div>
+                  <div className="node-title">Pair Matching &amp; Learning Plans</div>
                   <div className="node-status">{planningAgentStatus}</div>
                 </div>
 
                 <div className="tool-row">
                   <div className={`tool-pill ${activeTool === "matcher" ? "active" : ""} ${completedTools.includes("matcher") ? "done" : ""}`}>Intelligent Matching</div>
-                  <div className={`tool-pill ${activeTool === "conflicts" ? "active" : ""} ${completedTools.includes("conflicts") ? "done" : ""}`}>Conflict Resolution</div>
+                  <div className={`tool-pill ${activeTool === "conflicts" ? "active" : ""} ${completedTools.includes("conflicts") ? "done" : ""}`}>Availability Check</div>
                   <div className={`tool-pill ${activeTool === "learning" ? "active" : ""} ${completedTools.includes("learning") ? "done" : ""}`}>Learning Plan</div>
-                  <div className={`tool-pill ${activeTool === "execution" ? "active" : ""} ${completedTools.includes("execution") ? "done" : ""}`}>Autonomous Execution</div>
-                  <div className={`tool-pill ${activeTool === "progress" ? "active" : ""} ${completedTools.includes("progress") ? "done" : ""}`}>Progress Evaluation</div>
                 </div>
               </div>
             </div>
@@ -1220,7 +1139,7 @@
     }
 
     function ResultStage({ result, parsed, onNewTask }) {
-      const participants = Array.isArray(result.participants) ? result.participants : [];
+      const pairs = Array.isArray(result.pairs) ? result.pairs : [];
       const actions = Array.isArray(result.nextActions) ? result.nextActions : [];
 
       return (
@@ -1232,7 +1151,7 @@
               {result.notice && <div className="result-notice">{result.notice}</div>}
             </div>
 
-            <Ruler labels="Matched · Planned · Ready" compact />
+            <Ruler labels="Profiles · Matches · Availability checked" compact />
 
             <div className="meta-grid">
               <div className="meta-pill">
@@ -1244,37 +1163,62 @@
                 <div className="meta-value">{cap(parsed.project)}</div>
               </div>
               <div className="meta-pill">
-                <div className="meta-label">Matches Found</div>
-                <div className="meta-value">{participants.length} participants</div>
+                <div className="meta-label">Suggested Pairs</div>
+                <div className="meta-value">{pairs.length}</div>
               </div>
             </div>
 
             <div>
-              {participants.map((participant, index) => (
-                <div className="participant-card" key={index}>
-                  <div className="participant-head">
-                    <div>
-                      <div className="participant-name">{titleCase(participant.name)}</div>
-                      <div className="participant-meta">
-                        {[titleCase(participant.role), cap(participant.readiness), cap(participant.availability), cap(participant.compatibility)].filter(Boolean).join(" · ")}
+              {pairs.length === 0 && !result.error && (
+                <div className="result-notice">No complementary skill exchanges were found in the loaded profiles.</div>
+              )}
+              {pairs.map((pair) => {
+                const [first, second] = pair.participants;
+                const pairKey = [first.id || first.name, second.id || second.name].join("-");
+                return (
+                  <div className="participant-card" key={pairKey}>
+                    <div className="participant-head">
+                      <div>
+                        <div className="participant-name">{titleCase(first.name)} ↔ {titleCase(second.name)}</div>
+                        <div className="participant-meta">
+                          {[titleCase(first.role), titleCase(second.role), pair.reciprocal ? "Reciprocal exchange" : "One-way mentorship"].filter(Boolean).join(" · ")}
+                        </div>
+                      </div>
+                      <div className="badge-row">
+                        <div className="fit-badge">Skill-fit heuristic {pair.fit}%</div>
                       </div>
                     </div>
-                    <div className="badge-row">
-                      {participant.fit !== null && <div className="fit-badge">Skill fit {participant.fit}%</div>}
-                      {participant.action && <div className="action-badge">{cap(participant.action)}</div>}
+                    <div className="participant-rule"></div>
+                    <div className="gaps-line">
+                      <span className="gaps-key">Skill exchange — </span>
+                      {pair.exchanges.map((exchange) =>
+                        `${titleCase(exchange.mentor)} shares ${exchange.skill} with ${titleCase(exchange.learner)} for ${exchange.goal}`
+                      ).join(" · ")}
+                    </div>
+                    <div className="gaps-line">
+                      <span className="gaps-key">Availability check — </span>
+                      {pair.scheduling.status}
+                      {pair.scheduling.sharedSlots.length > 0 && `: ${pair.scheduling.sharedSlots.join(", ")}`}
+                    </div>
+                    {pair.scheduling.notes.length > 0 && (
+                      <div className="gaps-line">
+                        <span className="gaps-key">Workbook scheduling notes — </span>
+                        {pair.scheduling.notes.join(" · ")}
+                      </div>
+                    )}
+                    {pair.learningPlans.map((plan, index) => (
+                      <div className="gaps-line" key={`${pairKey}-plan-${index}`}>
+                        <span className="gaps-key">Plan — {titleCase(plan.learner)} learns {plan.goal}: </span>
+                        {plan.steps.join(" ")}
+                      </div>
+                    ))}
+                    <div className="gaps-line">
+                      <span className="gaps-key">Existing workbook progress — </span>
+                      {[first, second].map((profile) => `${titleCase(profile.name)}: ${profile.progress || "No progress note"}`).join(" · ")}
                     </div>
                   </div>
-                  <div className="participant-rule"></div>
-                  <div className="gaps-line">
-                    <span className="gaps-key">Skill gaps — </span>
-                    {(participant.gaps || []).map(cap).join(" · ")}
-                  </div>
-                  <div className="gaps-line">
-                    <span className="gaps-key">Conflict — </span>
-                    {cap(participant.conflict)} · <span className="gaps-key">Learning plan — </span>{cap(participant.learningPlan)} · <span className="gaps-key">Progress — </span>{cap(participant.progress)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="actions-card">
@@ -1338,8 +1282,8 @@
         const participantsPromise = loadParticipantsFromWorkbook()
           .then((profiles) => ({ profiles }))
           .catch((error) => ({ error }));
-        let profileAnalyses = [];
-        let plannedParticipants = [];
+        let participantProfiles = [];
+        let suggestedPairs = [];
         let workbookError = null;
         const planningPromise = window.SkillSwapReasoning &&
           typeof window.SkillSwapReasoning.generateSkillSwapPlan === "function"
@@ -1361,71 +1305,50 @@
         if (!(await step(780))) return;
 
         setStage(2);
-        setThought("Lead Orchestrator is sending participant context to the Profile & Skill Gap Analyst");
+        setThought("Loading participant profiles from the local workbook");
         if (!(await step(720))) return;
 
         setStage(3);
         setActiveTool("profile");
-        setThought("Profile & Skill Gap Analyst is reviewing participant skills, learning goals, and availability");
+        setThought("Reading participant skills, learning goals, and availability");
         if (!(await step(620))) return;
         const workbookData = await participantsPromise;
         if (runRef.current !== myRun) return;
         if (workbookData.error) workbookError = workbookData.error;
-        else profileAnalyses = profileSkillGapSubAgent(workbookData.profiles, localParsed);
-        setCompletedTools(["profile"]);
+        else participantProfiles = workbookData.profiles;
+        setCompletedTools(workbookError ? [] : ["profile"]);
         setActiveTool(null);
         if (!(await step(220))) return;
 
         setStage(4);
         setActiveTool("gaps");
-        setThought("Profile & Skill Gap Analyst is identifying skill gaps and expertise participants can offer");
+        setThought("Comparing offered skills with each participant's learning goals");
         if (!(await step(650))) return;
-        setCompletedTools(["profile", "gaps"]);
+        setCompletedTools(workbookError ? [] : ["profile", "gaps"]);
         setActiveTool(null);
         if (!(await step(220))) return;
 
         setStage(5);
         setActiveTool("matcher");
-        setThought("Profile analysis is handed off to the Matching & Learning Planner");
+        setThought("Calculating complementary pairs, shared availability, and learning steps");
         if (!(await step(700))) return;
-        if (!workbookError) plannedParticipants = matchingLearningSubAgent(profileAnalyses, localParsed);
-        setCompletedTools(["profile", "gaps", "matcher"]);
+        if (!workbookError) {
+          if (!window.SkillSwapEngine) {
+            workbookError = new Error("SkillSwap recommendation engine failed to load");
+          } else {
+            suggestedPairs = window.SkillSwapEngine.recommendExchanges(participantProfiles, localParsed.count || 4);
+          }
+        }
+        setCompletedTools(workbookError ? [] : ["profile", "gaps", "matcher", "conflicts", "learning"]);
         setActiveTool(null);
-        if (!(await step(220))) return;
-
-        setStage(6);
-        setActiveTool("conflicts");
-        setThought("Resolving scheduling conflicts and unavailable participants");
-        if (!(await step(650))) return;
-        setCompletedTools(["profile", "gaps", "matcher", "conflicts"]);
-        setActiveTool(null);
-        if (!(await step(220))) return;
-
-        setStage(7);
-        setActiveTool("learning");
-        setThought("Generating objectives and session durations for each learning plan");
-        if (!(await step(650))) return;
-        setCompletedTools(["profile", "gaps", "matcher", "conflicts", "learning"]);
-        setActiveTool(null);
-        if (!(await step(220))) return;
-
         setStage(8);
-        setActiveTool("execution");
-        setThought("Creating simulated sessions, updating records, and preparing invitations");
-        if (!(await step(650))) return;
-        setCompletedTools(["profile", "gaps", "matcher", "conflicts", "learning", "execution"]);
-        setActiveTool(null);
-        if (!(await step(220))) return;
-
-        setStage(9);
-        setActiveTool("progress");
-        setThought("Evaluating readiness and scheduling follow-up or alternative matches");
+        setThought("Computed pair recommendations and plans are ready");
 
         const planResult = await planningPromise;
         if (runRef.current !== myRun) return;
 
         const finalParsed = localParsed;
-        const finalParticipants = workbookError ? [] : plannedParticipants;
+        const finalPairs = workbookError ? [] : suggestedPairs;
 
         if (planResult && Array.isArray(planResult.plan)) setOrchestratorPlan(planResult.plan);
         if (planResult && typeof planResult.summary === "string") setOrchestratorSummary(planResult.summary);
@@ -1435,19 +1358,20 @@
         if (workbookError) console.error("Could not load participant workbook", workbookError);
         const notice = workbookError
           ? `Unable to load participants.xlsx: ${workbookError.message}`
-          : "Participant profiles loaded from participants.xlsx";
+          : "Profiles loaded locally. Skill fit is a heuristic; shared slots are inferred from listed weekdays and dayparts. Progress notes are not updated.";
 
         setParsed(finalParsed);
         setResult({
-          participants: finalParticipants,
+          pairs: finalPairs,
+          error: Boolean(workbookError),
           nextActions: planResult && Array.isArray(planResult.nextActions) ? planResult.nextActions : [],
           confidence: null,
           notice
         });
-        setThought("Workflow complete — profile, plan, execution, and progress package ready");
-        setCompletedTools(["profile", "gaps", "matcher", "conflicts", "learning", "execution", "progress"]);
+        setThought("Calculated profile matches, availability checks, and learning plans are ready");
+        setCompletedTools(workbookError ? [] : ["profile", "gaps", "matcher", "conflicts", "learning"]);
         setActiveTool(null);
-        setStage(10);
+        setStage(8);
 
       };
 

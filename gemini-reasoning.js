@@ -1,67 +1,36 @@
-﻿(function () {
+(function () {
   const MODEL = (window.GEMINI_MODEL && String(window.GEMINI_MODEL).trim()) || "gemini-2.0-flash";
-  const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent";
+  const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":streamGenerateContent?alt=sse";
 
-  function clean(text) {
-    return String(text || "").replace(/\./g, "").toLowerCase().trim();
+  function getPlanLines(text) {
+    return String(text || "")
+      .split(/\r?\n/)
+      .map((line) => line.trim().replace(/^(?:\d+[.)]\s*|[-*]\s*)/, ""))
+      .filter((line) => line && !/^plan:?\s*$/i.test(line))
+      .slice(0, 10);
   }
 
-  function safeJsonParse(text) {
-    if (!text) return null;
-    const trimmed = String(text).trim();
-    try {
-      return JSON.parse(trimmed);
-    } catch (e) {}
-    const match = trimmed.match(/\{[\s\S]*\}/);
-    if (match) {
-      try {
-        return JSON.parse(match[0]);
-      } catch (e) {}
-    }
-    return null;
-  }
-
-  function normalizeResult(raw, command) {
-    const rawActions = Array.isArray(raw && raw.nextActions) ? raw.nextActions : [];
-    let nextActions = rawActions.map(clean).filter(Boolean).slice(0, 5);
-    if (!nextActions.length) {
-      nextActions = [
-        "schedule the first complementary skill exchange session",
-        "create a focused learning plan for identified skill gaps",
-        "review progress and propose follow-up matches"
-      ];
-    }
-
-    const confidenceValue = parseInt(raw && raw.confidence, 10);
-    const confidence = Number.isFinite(confidenceValue) ? Math.min(100, Math.max(0, confidenceValue)) : null;
-    const thought = clean(raw && raw.thought) || "applying the skill exchange workflow";
-
-    return { nextActions, confidence, thought };
-  }
-
-  async function generateSkillSwapResult(command) {
+  async function generateSkillSwapPlan(command, onUpdate) {
     const key = typeof window !== "undefined" ? window.GEMINI_API_KEY : "";
     if (!key || String(key).includes("PASTE_YOUR_GEMINI_API_KEY_HERE")) {
-      return { error: "missing gemini api key", ...normalizeResult({}, command) };
+      return { error: "Gemini API key is not configured" };
     }
 
     const prompt = [
-      "you are the reasoning engine for an ai skill exchange workflow",
-      "recommend workflow next actions for the user command and return only valid json with no markdown or extra text",
-      "all string values must be lowercase and must not contain periods",
-      "use this exact shape:",
-      "{",
-      '  "thought": "short orchestration thought",',
-      '  "nextActions": [],',
-      '  "confidence": 0',
-      "}",
-      "rules:",
-      "- do not return participant profiles or claim to have checked profile data",
-      "- do not invent session confirmations or participant availability",
-      "- keep actions relevant to the requested skill exchange workflow",
-      "- keep output factual and concise",
-      "user command:",
-      clean(command)
+      "Create a user-visible plan for the SkillSwap AI request below.",
+      "Return only seven concise action steps, one step per line, in the required workflow order:",
+      "1. Analyze participant profiles, skills, learning goals, and availability.",
+      "2. Identify skill gaps and expertise participants can offer.",
+      "3. Match complementary participants and assess compatibility.",
+      "4. Resolve availability conflicts and unsuitable matches.",
+      "5. Create learning plans with objectives and session durations.",
+      "6. Plan simulated learning sessions, record updates, and invitations.",
+      "7. Evaluate progress and recommend follow-up sessions or alternate matches.",
+      "Tailor each step to the request. Do not claim actions have already happened.",
+      "Do not provide hidden chain-of-thought or private deliberation; provide only the concise action plan.",
+      "Do not add an introduction, conclusion, markdown, or extra steps.",
+      "Request:",
+      String(command || "").trim()
     ].join("\n");
 
     let response;
@@ -75,47 +44,89 @@
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.8,
-            topP: 0.95,
-            maxOutputTokens: 1400,
-            responseMimeType: "application/json"
+            temperature: 0.3,
+            topP: 0.9,
+            maxOutputTokens: 700,
+            responseMimeType: "text/plain"
           }
         })
       });
-    } catch (e) {
-      const msg = clean((e && e.message) ? e.message : "gemini request failed");
-      console.warn("skillswap gemini request error", e);
-      return { error: msg, ...normalizeResult({}, command) };
+    } catch (error) {
+      console.error("SkillSwap Gemini planning request failed", error);
+      return { error: error && error.message ? error.message : "Gemini planning request failed" };
     }
 
     if (!response.ok) {
       let detail = "";
       try {
-        const err = await response.json();
-        detail = clean(err && err.error && err.error.message ? err.error.message : "");
-      } catch (e) {}
-      console.warn("skillswap gemini response error", response.status, detail);
-      return { error: clean("gemini request failed " + (detail || response.status)), ...normalizeResult({}, command) };
+        const payload = await response.json();
+        detail = payload && payload.error && payload.error.message ? payload.error.message : "";
+      } catch (error) {
+        console.warn("Could not read Gemini planning error response", error);
+      }
+      const message = detail || `Gemini planning request failed with status ${response.status}`;
+      console.error(message);
+      return { error: message };
     }
 
-    let data;
+    if (!response.body || typeof response.body.getReader !== "function") {
+      return { error: "This browser does not support streamed Gemini planning" };
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let generatedText = "";
+    let parseError = null;
+
+    const consumeEvent = (event) => {
+      const data = event.split(/\r?\n/)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim())
+        .join("\n");
+      if (!data || data === "[DONE]") return;
+
+      let payload;
+      try {
+        payload = JSON.parse(data);
+      } catch (error) {
+        parseError = error;
+        console.warn("Could not parse a Gemini planning stream event", error);
+        return;
+      }
+
+      const parts = (((payload || {}).candidates || [])[0] || {}).content;
+      const text = parts && Array.isArray(parts.parts)
+        ? parts.parts.map((part) => part.text || "").join("")
+        : "";
+      if (!text) return;
+
+      generatedText += text;
+      if (typeof onUpdate === "function") onUpdate(getPlanLines(generatedText));
+    };
+
     try {
-      data = await response.json();
-    } catch (e) {
-      console.warn("skillswap gemini json parse error", e);
-      return { error: "gemini returned unreadable output", ...normalizeResult({}, command) };
+      while (true) {
+        const result = await reader.read();
+        buffer += decoder.decode(result.value || new Uint8Array(), { stream: !result.done });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() || "";
+        events.forEach(consumeEvent);
+        if (result.done) break;
+      }
+      if (buffer.trim()) consumeEvent(buffer);
+    } catch (error) {
+      console.error("SkillSwap Gemini planning stream failed", error);
+      return { error: error && error.message ? error.message : "Gemini planning stream failed" };
     }
-    const text = (((data || {}).candidates || [])[0] || {}).content &&
-      ((((data.candidates || [])[0].content || {}).parts || [])[0] || {}).text || "";
-    const raw = safeJsonParse(text);
-    if (!raw) {
-      console.warn("skillswap gemini payload parse failed", text);
-      return { error: "gemini returned unreadable output", ...normalizeResult({}, command) };
+
+    const plan = getPlanLines(generatedText);
+    if (!plan.length) {
+      return { error: parseError ? "Gemini returned an unreadable planning response" : "Gemini returned no planning steps" };
     }
-    const normalized = normalizeResult(raw, command);
-    normalized.source = "gemini";
-    return normalized;
+
+    return { plan, nextActions: plan.slice(-3) };
   }
 
-  window.SkillSwapReasoning = { generateSkillSwapResult };
+  window.SkillSwapReasoning = { generateSkillSwapPlan };
 })();

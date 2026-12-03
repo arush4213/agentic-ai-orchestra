@@ -1043,7 +1043,7 @@
       );
     }
 
-    function PipelineStage({ stage, activeTool, completedTools, thought, parsed }) {
+    function PipelineStage({ stage, activeTool, completedTools, thought, parsed, orchestratorPlan, planningError }) {
       const orchestratorActive = stage === 1;
       const orchestratorDone = stage >= 2;
       const specialistActive = stage >= 3 && stage < 10;
@@ -1057,36 +1057,11 @@
       const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Parsing intent" : "Goal defined";
       const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 10 ? "Processing task" : "Synthesis complete";
       const verificationStatus = stage < 9 ? "Pending" : stage === 9 ? "Verifying" : "Complete";
-      const planningStatus = (start, finish) => stage >= finish ? "done" : stage >= start ? "current" : "queued";
-
-      const orchestratorPlan = [
-        { label: "Interpret the skill exchange request", start: 1, finish: 2 },
-        { label: "Analyze participant profiles and availability", start: 3, finish: 4 },
-        { label: "Identify learning goals and skill gaps", start: 4, finish: 5 },
-        { label: "Match complementary expertise", start: 5, finish: 6 },
-        { label: "Prepare personalized learning plans", start: 7, finish: 8 }
-      ];
-      const verificationPlan = [
-        { label: "Resolve scheduling conflicts", start: 6, finish: 7 },
-        { label: "Validate compatibility and learning objectives", start: 7, finish: 8 },
-        { label: "Prepare simulated sessions and invitations", start: 8, finish: 9 },
-        { label: "Evaluate progress and recommend follow-ups", start: 9, finish: 10 }
-      ];
-
-      const PlanningWindow = ({ title, items }) => (
-        <div className="planning-window">
-          <div className="planning-title">{title}</div>
-          {items.map((item) => {
-            const status = planningStatus(item.start, item.finish);
-            return (
-              <div className={`planning-item ${status}`} key={item.label}>
-                <span className="planning-marker" aria-hidden="true"></span>
-                <span>{item.label}</span>
-              </div>
-            );
-          })}
-        </div>
-      );
+      const completedPlanSteps = planningError || !orchestratorPlan.length
+        ? 0
+        : stage >= 10
+          ? orchestratorPlan.length
+          : Math.floor(Math.max(0, Math.min(1, (stage - 2) / 8)) * orchestratorPlan.length);
 
       return (
         <div className="pipeline-stage fade-in">
@@ -1121,7 +1096,30 @@
                   <div className="node-title">Lead Orchestrator</div>
                   <div className="node-status">{orchestratorStatus}</div>
                 </div>
-                <PlanningWindow title="Orchestrator Plan" items={orchestratorPlan} />
+                <div className="planning-window">
+                  <div className="planning-title">Gemini Orchestrator Plan</div>
+                  {orchestratorPlan.length > 0 && orchestratorPlan.map((item, index) => {
+                      const status = index < completedPlanSteps
+                        ? "done"
+                        : index === completedPlanSteps && !planningError && stage < 10
+                          ? "current"
+                          : "queued";
+                      return (
+                        <div className={`planning-item ${status}`} key={`${index}-${item}`}>
+                          <span className="planning-marker" aria-hidden="true"></span>
+                          <span>{item}</span>
+                        </div>
+                      );
+                    })}
+                  {!orchestratorPlan.length && (
+                    <div className="planning-item current" role={planningError ? "alert" : undefined}>
+                      {planningError || "Waiting for Gemini plan…"}
+                    </div>
+                  )}
+                  {planningError && orchestratorPlan.length > 0 && (
+                    <div className="planning-item current" role="alert">{planningError}</div>
+                  )}
+                </div>
               </div>
 
               <div>
@@ -1148,7 +1146,6 @@
                   <div className="node-title">Validated Exchange Package</div>
                   <div className="node-status">{verificationStatus}</div>
                 </div>
-                <PlanningWindow title="Validation Plan" items={verificationPlan} />
               </div>
             </div>
 
@@ -1248,6 +1245,8 @@
       const [thought, setThought] = useState("");
       const [result, setResult] = useState(null);
       const [parsed, setParsed] = useState(null);
+      const [orchestratorPlan, setOrchestratorPlan] = useState([]);
+      const [planningError, setPlanningError] = useState("");
       const runRef = useRef(0);
 
       const startWorkflow = async () => {
@@ -1262,6 +1261,8 @@
         setStage(0);
         setActiveTool(null);
         setCompletedTools([]);
+        setOrchestratorPlan([]);
+        setPlanningError("");
         setThought("Reading command and defining the goal");
         setView("running");
 
@@ -1273,13 +1274,15 @@
         const participantsPromise = loadParticipantsFromWorkbook()
           .then((profiles) => ({ profiles }))
           .catch((error) => ({ error }));
-        const reasoningPromise = window.SkillSwapReasoning &&
-          typeof window.SkillSwapReasoning.generateSkillSwapResult === "function"
-          ? window.SkillSwapReasoning.generateSkillSwapResult(text).catch((error) => {
-            console.error("SkillSwap reasoning failed", error);
-            return { error: "reasoning service unavailable", nextActions: [], confidence: null };
+        const planningPromise = window.SkillSwapReasoning &&
+          typeof window.SkillSwapReasoning.generateSkillSwapPlan === "function"
+          ? window.SkillSwapReasoning.generateSkillSwapPlan(text, (steps) => {
+            if (runRef.current === myRun) setOrchestratorPlan(steps);
+          }).catch((error) => {
+            console.error("SkillSwap planning failed", error);
+            return { error: error && error.message ? error.message : "Gemini planning failed" };
           })
-          : Promise.resolve({ error: "reasoning module unavailable", nextActions: [], confidence: null });
+          : Promise.resolve({ error: "Gemini planning module is unavailable" });
 
         if (!(await step(260))) return;
 
@@ -1343,7 +1346,7 @@
         setActiveTool("progress");
         setThought("Evaluating readiness and scheduling follow-up or alternative matches");
 
-        const [reasoning, workbookData] = await Promise.all([reasoningPromise, participantsPromise]);
+        const [planResult, workbookData] = await Promise.all([planningPromise, participantsPromise]);
         if (runRef.current !== myRun) return;
 
         const finalParsed = localParsed;
@@ -1351,26 +1354,20 @@
           ? []
           : selectParticipants(workbookData.profiles, localParsed);
 
-        const finalActions = reasoning && Array.isArray(reasoning.nextActions) && reasoning.nextActions.length
-          ? reasoning.nextActions
-          : [
-            "Schedule complementary skill exchange sessions",
-            "Review learning goals and resolve availability conflicts",
-            "Evaluate progress and recommend follow-up matches"
-          ];
+        if (planResult && Array.isArray(planResult.plan)) setOrchestratorPlan(planResult.plan);
+        const planErrorMessage = planResult && planResult.error ? String(planResult.error) : "";
+        setPlanningError(planErrorMessage);
 
         if (workbookData.error) console.error("Could not load participant workbook", workbookData.error);
         const notice = workbookData.error
-        ? `Unable to load participants.xlsx: ${workbookData.error.message}`
-        : reasoning && reasoning.error
-          ? "Participant profiles loaded from participants.xlsx; Gemini reasoning unavailable"
+          ? `Unable to load participants.xlsx: ${workbookData.error.message}`
           : "Participant profiles loaded from participants.xlsx";
 
         setParsed(finalParsed);
         setResult({
           participants: finalParticipants,
-          nextActions: finalActions,
-          confidence: reasoning && reasoning.confidence ? reasoning.confidence : null,
+          nextActions: planResult && Array.isArray(planResult.nextActions) ? planResult.nextActions : [],
+          confidence: null,
           notice
         });
         setThought("Workflow complete — profile, plan, execution, and progress package ready");
@@ -1390,6 +1387,8 @@
         setThought("");
         setResult(null);
         setParsed(null);
+        setOrchestratorPlan([]);
+        setPlanningError("");
       };
 
       return (
@@ -1409,6 +1408,8 @@
                 completedTools={completedTools}
                 thought={thought}
                 parsed={parsed}
+                orchestratorPlan={orchestratorPlan}
+                planningError={planningError}
               />
               {result && parsed && (
                 <ResultStage result={result} parsed={parsed} onNewTask={newTask} />

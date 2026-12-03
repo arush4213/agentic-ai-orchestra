@@ -6,8 +6,21 @@
     return String(text || "")
       .split(/\r?\n/)
       .map((line) => line.trim().replace(/^(?:\d+[.)]\s*|[-*]\s*)/, ""))
-      .filter((line) => line && !/^plan:?\s*$/i.test(line))
-      .slice(0, 10);
+      .filter((line) => line && !/^plan:?\s*$/i.test(line));
+  }
+
+  function getPlanningUpdate(text) {
+    const source = String(text || "");
+    const planMatch = /(?:^|\n)\s*plan:\s*/i.exec(source);
+    const summaryMatch = /(?:^|\n)\s*summary:\s*/i.exec(source);
+    const summaryStart = summaryMatch ? summaryMatch.index + summaryMatch[0].length : 0;
+    const summaryEnd = planMatch ? planMatch.index : source.length;
+    const summary = summaryMatch ? source.slice(summaryStart, summaryEnd).trim() : "";
+    const planText = planMatch
+      ? source.slice(planMatch.index + planMatch[0].length)
+      : source.replace(/^\s*summary:\s*[^\n]*\n?/i, "");
+
+    return { summary, plan: getPlanLines(planText) };
   }
 
   async function generateSkillSwapPlan(command, onUpdate) {
@@ -17,18 +30,19 @@
     }
 
     const prompt = [
-      "Create a user-visible plan for the SkillSwap AI request below.",
-      "Return only seven concise action steps, one step per line, in the required workflow order:",
-      "1. Analyze participant profiles, skills, learning goals, and availability.",
-      "2. Identify skill gaps and expertise participants can offer.",
-      "3. Match complementary participants and assess compatibility.",
-      "4. Resolve availability conflicts and unsuitable matches.",
-      "5. Create learning plans with objectives and session durations.",
-      "6. Plan simulated learning sessions, record updates, and invitations.",
-      "7. Evaluate progress and recommend follow-up sessions or alternate matches.",
-      "Tailor each step to the request. Do not claim actions have already happened.",
-      "Do not provide hidden chain-of-thought or private deliberation; provide only the concise action plan.",
-      "Do not add an introduction, conclusion, markdown, or extra steps.",
+      "Act as the Lead Orchestrator for the SkillSwap AI request below.",
+      "Create a task-specific plan by deciding which work is needed, how to delegate it, and in what order.",
+      "Available sub-agents:",
+      "- Profile & Skill Gap Analyst: reviews participant profiles, skills, learning goals, and availability.",
+      "- Matching & Learning Planner: finds complementary expertise, assesses compatibility, resolves scheduling, and drafts learning plans.",
+      "The participant workbook is processed locally by these sub-agents; you do not receive its rows.",
+      "Return exactly this format:",
+      "SUMMARY: a brief user-facing explanation of the approach, at most two sentences",
+      "PLAN:",
+      "one concise, request-specific action per line; choose the number and order of actions yourself",
+      "Tailor delegation and steps to the request. Do not claim work has already happened.",
+      "Do not reveal hidden chain-of-thought, private deliberation, or internal scratchpad. Give only the concise decision summary and action plan.",
+      "Do not add markdown, a preamble, or a conclusion.",
       "Request:",
       String(command || "").trim()
     ].join("\n");
@@ -102,7 +116,10 @@
       if (!text) return;
 
       generatedText += text;
-      if (typeof onUpdate === "function") onUpdate(getPlanLines(generatedText));
+      if (typeof onUpdate === "function") {
+        const update = getPlanningUpdate(generatedText);
+        onUpdate(update.plan, update.summary);
+      }
     };
 
     try {
@@ -120,12 +137,13 @@
       return { error: error && error.message ? error.message : "Gemini planning stream failed" };
     }
 
-    const plan = getPlanLines(generatedText);
+    const update = getPlanningUpdate(generatedText);
+    const plan = update.plan;
     if (!plan.length) {
       return { error: parseError ? "Gemini returned an unreadable planning response" : "Gemini returned no planning steps" };
     }
 
-    return { plan, nextActions: plan.slice(-3) };
+    return { plan, summary: update.summary, nextActions: plan.slice(-3) };
   }
 
   window.SkillSwapReasoning = { generateSkillSwapPlan };

@@ -399,9 +399,14 @@
       z-index: 2;
       display: grid;
       grid-template-columns: 0.95fr 1.25fr 0.95fr;
+      grid-template-areas: "profile orchestrator planner";
       gap: 34px;
       align-items: start;
     }
+
+    .profile-agent-column { grid-area: profile; }
+    .orchestrator-column { grid-area: orchestrator; }
+    .planning-agent-column { grid-area: planner; }
 
     .node {
       border-radius: 9999px;
@@ -465,6 +470,24 @@
       color: var(--grey);
       font-size: 9px;
       letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .planning-summary {
+      margin-bottom: 14px;
+      border-left: 1px solid var(--rule);
+      padding-left: 11px;
+      color: var(--grey-light);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .planning-summary-label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--grey);
+      font-size: 9px;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
     }
 
@@ -779,6 +802,10 @@
       }
       .pipeline-grid {
         grid-template-columns: 1fr;
+        grid-template-areas:
+          "orchestrator"
+          "profile"
+          "planner";
       }
       .pipeline-svg {
         display: none;
@@ -788,6 +815,10 @@
       }
       .meta-grid {
         grid-template-columns: 1fr;
+        grid-template-areas:
+          "orchestrator"
+          "profile"
+          "planner";
       }
       .result-card {
         padding: 36px 24px 32px;
@@ -946,8 +977,7 @@
       });
     }
 
-    function selectParticipants(profiles, parsed) {
-      const requestedCount = parsed.count || 4;
+    function profileSkillGapSubAgent(profiles, parsed) {
       const stopWords = new Set(["the", "and", "for", "with", "find", "match", "participants", "participant", "skills", "skill", "exchange", "project", "available"]);
       const terms = parsed.text.match(/[a-z0-9]+/g).filter((term) => term.length > 2 && !/^\d+$/.test(term) && !stopWords.has(term));
 
@@ -961,16 +991,42 @@
           ].join(" ").toLowerCase();
           const roleMatch = parsed.role && profile.role.toLowerCase() === parsed.role ? 8 : 0;
           const relevance = terms.reduce((score, term) => score + (searchable.includes(term) ? 1 : 0), 0);
-          return { profile, index, score: roleMatch + relevance };
-        })
-        .sort((a, b) => b.score - a.score || b.profile.fit - a.profile.fit || a.index - b.index)
-        .slice(0, Math.min(requestedCount, profiles.length))
-        .map(({ profile }) => ({
+          return {
+            profile,
+            index,
+            relevance: roleMatch + relevance,
+            skillGaps: profile.gaps,
+            offeredSkills: profile.skillsOffered,
+            learningGoals: profile.learningGoals
+          };
+        });
+    }
+
+    function matchingLearningSubAgent(analyses, parsed) {
+      const requestedCount = parsed.count || 4;
+      const rankedAnalyses = analyses.map((analysis) => {
+        const complementaryMatches = analysis.learningGoals.filter((goal) =>
+          analyses.some((other) =>
+            other.profile.id !== analysis.profile.id &&
+            other.offeredSkills.some((skill) => {
+              const goalText = goal.toLowerCase();
+              const skillText = skill.toLowerCase();
+              return goalText.includes(skillText) || skillText.includes(goalText);
+            })
+          )
+        ).length;
+        return { ...analysis, complementaryMatches };
+      });
+
+      return rankedAnalyses
+        .sort((a, b) => b.relevance - a.relevance || b.complementaryMatches - a.complementaryMatches || b.profile.fit - a.profile.fit || a.index - b.index)
+        .slice(0, Math.min(requestedCount, analyses.length))
+        .map(({ profile, skillGaps }) => ({
           name: profile.name,
           role: profile.role,
           fit: profile.fit,
           readiness: profile.readiness,
-          gaps: profile.gaps,
+          gaps: skillGaps,
           action: profile.action,
           compatibility: profile.fit >= 92 ? "high compatibility" : profile.fit >= 84 ? "good compatibility" : "conditional compatibility",
           availability: profile.availability,
@@ -982,7 +1038,7 @@
         }));
     }
 
-    function Ruler({ labels = "Plan · Route · Execute · Verify", compact = false }) {
+    function Ruler({ labels = "Profile · Match · Learn · Grow", compact = false }) {
       return (
         <div className={compact ? "result-rule" : "ruler-row"}>
           <div className="ruler-line"></div>
@@ -1043,20 +1099,19 @@
       );
     }
 
-    function PipelineStage({ stage, activeTool, completedTools, thought, parsed, orchestratorPlan, planningError }) {
+    function PipelineStage({ stage, activeTool, completedTools, thought, parsed, orchestratorPlan, orchestratorSummary, planningError }) {
       const orchestratorActive = stage === 1;
       const orchestratorDone = stage >= 2;
-      const specialistActive = stage >= 3 && stage < 10;
-      const specialistDone = stage >= 10;
-      const verificationActive = stage === 9;
-      const verificationDone = stage >= 10;
-      const firstPulse = stage >= 2 && stage < 10;
-      const secondPulse = stage >= 8 && stage < 10;
-      const toolPulse = stage >= 3 && stage < 8;
+      const profileAgentActive = stage >= 3 && stage < 5;
+      const profileAgentDone = stage >= 5;
+      const planningAgentActive = stage >= 5 && stage < 10;
+      const planningAgentDone = stage >= 10;
+      const profilePulse = stage >= 3 && stage < 5;
+      const planningPulse = stage >= 5 && stage < 10;
 
       const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Parsing intent" : "Goal defined";
-      const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 10 ? "Processing task" : "Synthesis complete";
-      const verificationStatus = stage < 9 ? "Pending" : stage === 9 ? "Verifying" : "Complete";
+      const profileAgentStatus = stage < 3 ? "Awaiting participant context" : stage < 5 ? "Analyzing profiles and skill gaps" : stage < 10 ? "Handoff complete" : "Complete";
+      const planningAgentStatus = stage < 5 ? "Awaiting profile handoff" : stage < 9 ? "Matching and planning" : stage < 10 ? "Evaluating progress" : "Complete";
       const completedPlanSteps = planningError || !orchestratorPlan.length
         ? 0
         : stage >= 10
@@ -1080,17 +1135,28 @@
                 </linearGradient>
               </defs>
 
-              <path className="connector" d="M 188 116 C 306 116 342 158 470 158" />
-              <path className="connector" d="M 630 158 C 758 158 794 116 872 116" />
-              <path className="connector" d="M 500 196 C 500 226 500 246 500 270" />
+              <path className="connector" d="M 248 116 C 330 116 390 116 470 116" />
+              <path className="connector" d="M 530 116 C 610 116 670 116 752 116" />
 
-              {firstPulse && <path className="pulse-path" d="M 188 116 C 306 116 342 158 470 158" />}
-              {secondPulse && <path className="pulse-path" d="M 630 158 C 758 158 794 116 872 116" />}
-              {toolPulse && <path className="pulse-path" d="M 500 196 C 500 226 500 246 500 270" />}
+              {profilePulse && <path className="pulse-path" d="M 248 116 C 330 116 390 116 470 116" />}
+              {planningPulse && <path className="pulse-path" d="M 530 116 C 610 116 670 116 752 116" />}
             </svg>
 
             <div className="pipeline-grid">
-              <div>
+              <div className="profile-agent-column">
+                <div className={`node ${profileAgentActive ? "active" : ""} ${profileAgentDone ? "done" : ""}`}>
+                  <div className="node-kicker">Sub-Agent 1 · Profile Specialist</div>
+                  <div className="node-title">Profile &amp; Skill Gap Analyst</div>
+                  <div className="node-status">{profileAgentStatus}</div>
+                </div>
+
+                <div className="tool-row">
+                  <div className={`tool-pill ${activeTool === "profile" ? "active" : ""} ${completedTools.includes("profile") ? "done" : ""}`}>Profile Analysis</div>
+                  <div className={`tool-pill ${activeTool === "gaps" ? "active" : ""} ${completedTools.includes("gaps") ? "done" : ""}`}>Skill Gap Analysis</div>
+                </div>
+              </div>
+
+              <div className="orchestrator-column">
                 <div className={`node ${orchestratorActive ? "active" : ""} ${orchestratorDone ? "done" : ""}`}>
                   <div className="node-kicker">Lead Orchestrator</div>
                   <div className="node-title">Lead Orchestrator</div>
@@ -1098,6 +1164,12 @@
                 </div>
                 <div className="planning-window">
                   <div className="planning-title">Gemini Orchestrator Plan</div>
+                  {orchestratorSummary && (
+                    <div className="planning-summary" aria-live="polite">
+                      <span className="planning-summary-label">Decision summary</span>
+                      {orchestratorSummary}
+                    </div>
+                  )}
                   {orchestratorPlan.length > 0 && orchestratorPlan.map((item, index) => {
                       const status = index < completedPlanSteps
                         ? "done"
@@ -1122,29 +1194,19 @@
                 </div>
               </div>
 
-              <div>
-                <div className={`node ${specialistActive ? "active" : ""} ${specialistDone ? "done" : ""}`}>
-                  <div className="node-kicker">Specialist Sub-Agent</div>
-                  <div className="node-title">Skill Exchange Sub-Agent</div>
-                  <div className="node-status">{specialistStatus}</div>
+              <div className="planning-agent-column">
+                <div className={`node ${planningAgentActive ? "active" : ""} ${planningAgentDone ? "done" : ""}`}>
+                  <div className="node-kicker">Sub-Agent 2 · Exchange Planner</div>
+                  <div className="node-title">Matching &amp; Learning Planner</div>
+                  <div className="node-status">{planningAgentStatus}</div>
                 </div>
 
                 <div className="tool-row">
-                  <div className={`tool-pill ${activeTool === "profile" ? "active" : ""} ${completedTools.includes("profile") ? "done" : ""}`}>Profile Analysis</div>
-                  <div className={`tool-pill ${activeTool === "gaps" ? "active" : ""} ${completedTools.includes("gaps") ? "done" : ""}`}>Skill Gap Analysis</div>
                   <div className={`tool-pill ${activeTool === "matcher" ? "active" : ""} ${completedTools.includes("matcher") ? "done" : ""}`}>Intelligent Matching</div>
                   <div className={`tool-pill ${activeTool === "conflicts" ? "active" : ""} ${completedTools.includes("conflicts") ? "done" : ""}`}>Conflict Resolution</div>
                   <div className={`tool-pill ${activeTool === "learning" ? "active" : ""} ${completedTools.includes("learning") ? "done" : ""}`}>Learning Plan</div>
                   <div className={`tool-pill ${activeTool === "execution" ? "active" : ""} ${completedTools.includes("execution") ? "done" : ""}`}>Autonomous Execution</div>
                   <div className={`tool-pill ${activeTool === "progress" ? "active" : ""} ${completedTools.includes("progress") ? "done" : ""}`}>Progress Evaluation</div>
-                </div>
-              </div>
-
-              <div>
-                <div className={`node ${verificationActive ? "active" : ""} ${verificationDone ? "done" : ""}`}>
-                  <div className="node-kicker">Verification</div>
-                  <div className="node-title">Validated Exchange Package</div>
-                  <div className="node-status">{verificationStatus}</div>
                 </div>
               </div>
             </div>
@@ -1170,7 +1232,7 @@
               {result.notice && <div className="result-notice">{result.notice}</div>}
             </div>
 
-            <Ruler labels="Verified · Ready · Actionable" compact />
+            <Ruler labels="Matched · Planned · Ready" compact />
 
             <div className="meta-grid">
               <div className="meta-pill">
@@ -1246,6 +1308,7 @@
       const [result, setResult] = useState(null);
       const [parsed, setParsed] = useState(null);
       const [orchestratorPlan, setOrchestratorPlan] = useState([]);
+      const [orchestratorSummary, setOrchestratorSummary] = useState("");
       const [planningError, setPlanningError] = useState("");
       const runRef = useRef(0);
 
@@ -1262,6 +1325,7 @@
         setActiveTool(null);
         setCompletedTools([]);
         setOrchestratorPlan([]);
+        setOrchestratorSummary("");
         setPlanningError("");
         setThought("Reading command and defining the goal");
         setView("running");
@@ -1274,10 +1338,16 @@
         const participantsPromise = loadParticipantsFromWorkbook()
           .then((profiles) => ({ profiles }))
           .catch((error) => ({ error }));
+        let profileAnalyses = [];
+        let plannedParticipants = [];
+        let workbookError = null;
         const planningPromise = window.SkillSwapReasoning &&
           typeof window.SkillSwapReasoning.generateSkillSwapPlan === "function"
-          ? window.SkillSwapReasoning.generateSkillSwapPlan(text, (steps) => {
-            if (runRef.current === myRun) setOrchestratorPlan(steps);
+          ? window.SkillSwapReasoning.generateSkillSwapPlan(text, (steps, summary) => {
+            if (runRef.current === myRun) {
+              setOrchestratorPlan(steps);
+              setOrchestratorSummary(summary);
+            }
           }).catch((error) => {
             console.error("SkillSwap planning failed", error);
             return { error: error && error.message ? error.message : "Gemini planning failed" };
@@ -1291,20 +1361,24 @@
         if (!(await step(780))) return;
 
         setStage(2);
-        setThought("Transferring structured context to the specialist sub-agent");
+        setThought("Lead Orchestrator is sending participant context to the Profile & Skill Gap Analyst");
         if (!(await step(720))) return;
 
         setStage(3);
         setActiveTool("profile");
-        setThought("Analyzing participant profiles, skills, learning needs, and availability");
+        setThought("Profile & Skill Gap Analyst is reviewing participant skills, learning goals, and availability");
         if (!(await step(620))) return;
+        const workbookData = await participantsPromise;
+        if (runRef.current !== myRun) return;
+        if (workbookData.error) workbookError = workbookData.error;
+        else profileAnalyses = profileSkillGapSubAgent(workbookData.profiles, localParsed);
         setCompletedTools(["profile"]);
         setActiveTool(null);
         if (!(await step(220))) return;
 
         setStage(4);
         setActiveTool("gaps");
-        setThought("Identifying skill gaps and complementary expertise");
+        setThought("Profile & Skill Gap Analyst is identifying skill gaps and expertise participants can offer");
         if (!(await step(650))) return;
         setCompletedTools(["profile", "gaps"]);
         setActiveTool(null);
@@ -1312,8 +1386,9 @@
 
         setStage(5);
         setActiveTool("matcher");
-        setThought("Matching complementary participants and calculating compatibility");
+        setThought("Profile analysis is handed off to the Matching & Learning Planner");
         if (!(await step(700))) return;
+        if (!workbookError) plannedParticipants = matchingLearningSubAgent(profileAnalyses, localParsed);
         setCompletedTools(["profile", "gaps", "matcher"]);
         setActiveTool(null);
         if (!(await step(220))) return;
@@ -1346,21 +1421,20 @@
         setActiveTool("progress");
         setThought("Evaluating readiness and scheduling follow-up or alternative matches");
 
-        const [planResult, workbookData] = await Promise.all([planningPromise, participantsPromise]);
+        const planResult = await planningPromise;
         if (runRef.current !== myRun) return;
 
         const finalParsed = localParsed;
-        const finalParticipants = workbookData.error
-          ? []
-          : selectParticipants(workbookData.profiles, localParsed);
+        const finalParticipants = workbookError ? [] : plannedParticipants;
 
         if (planResult && Array.isArray(planResult.plan)) setOrchestratorPlan(planResult.plan);
+        if (planResult && typeof planResult.summary === "string") setOrchestratorSummary(planResult.summary);
         const planErrorMessage = planResult && planResult.error ? String(planResult.error) : "";
         setPlanningError(planErrorMessage);
 
-        if (workbookData.error) console.error("Could not load participant workbook", workbookData.error);
-        const notice = workbookData.error
-          ? `Unable to load participants.xlsx: ${workbookData.error.message}`
+        if (workbookError) console.error("Could not load participant workbook", workbookError);
+        const notice = workbookError
+          ? `Unable to load participants.xlsx: ${workbookError.message}`
           : "Participant profiles loaded from participants.xlsx";
 
         setParsed(finalParsed);
@@ -1388,6 +1462,7 @@
         setResult(null);
         setParsed(null);
         setOrchestratorPlan([]);
+        setOrchestratorSummary("");
         setPlanningError("");
       };
 
@@ -1409,6 +1484,7 @@
                 thought={thought}
                 parsed={parsed}
                 orchestratorPlan={orchestratorPlan}
+                orchestratorSummary={orchestratorSummary}
                 planningError={planningError}
               />
               {result && parsed && (

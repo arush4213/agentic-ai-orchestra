@@ -12,6 +12,7 @@
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <style>
     :root {
@@ -904,45 +905,82 @@
       return { text, count, role, project, actions };
     }
 
-    function buildParticipants(parsed) {
-      const firstNames = ["Alex", "Jordan", "Morgan", "Riley", "Casey", "Taylor", "Avery", "Quinn"];
-      const lastNames = ["Mercer", "Vale", "Kerr", "Rowan", "Blair", "Hayes", "Monroe", "Sloan"];
-      const gaps = [
-        "cloud observability",
-        "stakeholder facilitation",
-        "domain compliance",
-        "system design",
-        "secure data handling",
-        "api performance",
-        "workflow automation"
-      ];
-      const plans = [
-        "2-week guided ramp with weekly checkpoints",
-        "3-session mentorship plan",
-        "4-week paired project learning plan"
-      ];
-      const count = parsed.count > 0 ? Math.min(8, parsed.count) : 4;
+    async function loadParticipantsFromWorkbook() {
+      if (!window.XLSX) throw new Error("Excel reader failed to load");
 
-      return Array.from({ length: count }).map((_, index) => {
-        const fit = 96 - index * 4;
+      const response = await fetch("./participants.xlsx");
+      if (!response.ok) throw new Error(`participants.xlsx returned ${response.status}`);
+
+      const workbook = window.XLSX.read(await response.arrayBuffer(), { type: "array" });
+      const sheet = workbook.Sheets.Participants;
+      if (!sheet) throw new Error("Participants worksheet is missing");
+
+      const rows = window.XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      if (!rows.length) throw new Error("Participants worksheet contains no profiles");
+
+      return rows.map((row, index) => {
+        const required = ["Name", "Role", "Skills Offered", "Learning Goals"];
+        const missing = required.filter((field) => !String(row[field] || "").trim());
+        if (missing.length) {
+          throw new Error(`Row ${index + 2} is missing ${missing.join(", ")}`);
+        }
+
+        const fit = Number(row["Compatibility Score"]);
+        if (!Number.isFinite(fit)) throw new Error(`Row ${index + 2} has an invalid compatibility score`);
+
         return {
-          name: firstNames[index % firstNames.length] + " " + lastNames[(index + 2) % lastNames.length],
-          role: parsed.role || "skill exchange participant",
+          id: String(row["Participant ID"] || ""),
+          name: String(row.Name).trim(),
+          role: String(row.Role).trim(),
+          skillsOffered: String(row["Skills Offered"]).split(";").map((value) => value.trim()).filter(Boolean),
+          learningGoals: String(row["Learning Goals"]).split(";").map((value) => value.trim()).filter(Boolean),
+          availability: String(row.Availability || "").trim(),
+          gaps: String(row["Skill Gaps"] || "").split(";").map((value) => value.trim()).filter(Boolean),
           fit,
-          readiness: index === 0 ? "ready now" : "ready with guided ramp",
-          gaps: [gaps[index % gaps.length]],
-          action: index === 0 ? "intro sync proposed" : "profile shortlisted",
-          compatibility: fit >= 92 ? "high compatibility" : "good compatibility",
-          availability: index % 2 === 0 ? "available next week" : "available in 2 weeks",
-          conflict: index === 2 ? "partial overlap - alternative slot proposed" : "no scheduling conflict",
-          learningPlan: plans[index % plans.length],
-          progress: "baseline set; biweekly evaluation scheduled"
+          readiness: String(row.Readiness || "").trim(),
+          conflict: String(row["Scheduling Conflict"] || "").trim(),
+          learningPlan: String(row["Learning Plan"] || "").trim(),
+          action: String(row["Next Action"] || "").trim(),
+          progress: String(row.Progress || "").trim()
         };
       });
     }
 
-    window.__SKILLSWAP_FALLBACK_PARSE = parseCommand;
-    window.__SKILLSWAP_FALLBACK_PARTICIPANTS = buildParticipants;
+    function selectParticipants(profiles, parsed) {
+      const requestedCount = parsed.count || 4;
+      const stopWords = new Set(["the", "and", "for", "with", "find", "match", "participants", "participant", "skills", "skill", "exchange", "project", "available"]);
+      const terms = parsed.text.match(/[a-z0-9]+/g).filter((term) => term.length > 2 && !/^\d+$/.test(term) && !stopWords.has(term));
+
+      return profiles
+        .map((profile, index) => {
+          const searchable = [
+            profile.role,
+            ...profile.skillsOffered,
+            ...profile.learningGoals,
+            ...profile.gaps
+          ].join(" ").toLowerCase();
+          const roleMatch = parsed.role && profile.role.toLowerCase() === parsed.role ? 8 : 0;
+          const relevance = terms.reduce((score, term) => score + (searchable.includes(term) ? 1 : 0), 0);
+          return { profile, index, score: roleMatch + relevance };
+        })
+        .sort((a, b) => b.score - a.score || b.profile.fit - a.profile.fit || a.index - b.index)
+        .slice(0, Math.min(requestedCount, profiles.length))
+        .map(({ profile }) => ({
+          name: profile.name,
+          role: profile.role,
+          fit: profile.fit,
+          readiness: profile.readiness,
+          gaps: profile.gaps,
+          action: profile.action,
+          compatibility: profile.fit >= 92 ? "high compatibility" : profile.fit >= 84 ? "good compatibility" : "conditional compatibility",
+          availability: profile.availability,
+          conflict: profile.conflict,
+          learningPlan: profile.learningPlan,
+          progress: profile.progress,
+          skillsOffered: profile.skillsOffered,
+          learningGoals: profile.learningGoals
+        }));
+    }
 
     function Ruler({ labels = "Plan · Route · Execute · Verify", compact = false }) {
       return (
@@ -1232,27 +1270,16 @@
           return runRef.current === myRun;
         };
 
-        const reasoningPromise = (async () => {
-          try {
-            if (window.SkillSwapReasoning && typeof window.SkillSwapReasoning.generateSkillSwapResult === "function") {
-              return await window.SkillSwapReasoning.generateSkillSwapResult(text);
-            }
-          } catch (error) {}
-
-          const fallbackParticipants = buildParticipants(localParsed);
-          return {
-            parsed: localParsed,
-            participants: fallbackParticipants,
-            nextActions: [
-              "Schedule the first complementary skill exchange session",
-              "Create a focused learning plan for identified skill gaps",
-              "Review progress and propose follow-up matches"
-            ],
-            confidence: 92,
-            thought: "Applying local skill exchange demonstration data",
-            notice: "Local demonstration data applied"
-          };
-        })();
+        const participantsPromise = loadParticipantsFromWorkbook()
+          .then((profiles) => ({ profiles }))
+          .catch((error) => ({ error }));
+        const reasoningPromise = window.SkillSwapReasoning &&
+          typeof window.SkillSwapReasoning.generateSkillSwapResult === "function"
+          ? window.SkillSwapReasoning.generateSkillSwapResult(text).catch((error) => {
+            console.error("SkillSwap reasoning failed", error);
+            return { error: "reasoning service unavailable", nextActions: [], confidence: null };
+          })
+          : Promise.resolve({ error: "reasoning module unavailable", nextActions: [], confidence: null });
 
         if (!(await step(260))) return;
 
@@ -1316,27 +1343,34 @@
         setActiveTool("progress");
         setThought("Evaluating readiness and scheduling follow-up or alternative matches");
 
-        const reasoning = await reasoningPromise;
+        const [reasoning, workbookData] = await Promise.all([reasoningPromise, participantsPromise]);
         if (runRef.current !== myRun) return;
 
-        const finalParsed = reasoning && reasoning.parsed ? reasoning.parsed : localParsed;
-        const finalParticipants = reasoning && Array.isArray(reasoning.participants) && reasoning.participants.length
-          ? reasoning.participants
-          : [];
+        const finalParsed = localParsed;
+        const finalParticipants = workbookData.error
+          ? []
+          : selectParticipants(workbookData.profiles, localParsed);
 
         const finalActions = reasoning && Array.isArray(reasoning.nextActions) && reasoning.nextActions.length
           ? reasoning.nextActions
-          : [];
+          : [
+            "Schedule complementary skill exchange sessions",
+            "Review learning goals and resolve availability conflicts",
+            "Evaluate progress and recommend follow-up matches"
+          ];
 
-        const notice = reasoning && (reasoning.error || reasoning.notice)
-          ? "Gemini reasoning unavailable — local demonstration data applied"
-          : "";
+        if (workbookData.error) console.error("Could not load participant workbook", workbookData.error);
+        const notice = workbookData.error
+        ? `Unable to load participants.xlsx: ${workbookData.error.message}`
+        : reasoning && reasoning.error
+          ? "Participant profiles loaded from participants.xlsx; Gemini reasoning unavailable"
+          : "Participant profiles loaded from participants.xlsx";
 
         setParsed(finalParsed);
         setResult({
           participants: finalParticipants,
           nextActions: finalActions,
-          confidence: reasoning && reasoning.confidence ? reasoning.confidence : 94,
+          confidence: reasoning && reasoning.confidence ? reasoning.confidence : null,
           notice
         });
         setThought("Workflow complete — profile, plan, execution, and progress package ready");

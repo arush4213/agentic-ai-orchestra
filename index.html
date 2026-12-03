@@ -863,6 +863,14 @@
       ];
       const readiness = ["ready now", "ready with light ramp", "ready with guided ramp"];
       const actions = ["intro sync proposed", "outreach drafted", "manager review queued", "pilot allocation suggested", "interview slot prepared"];
+      const availability = ["available next week", "available immediately", "available in 2 weeks"];
+      const conflicts = ["no scheduling conflict", "1 calendar conflict - resolved", "partial overlap - alternative slot proposed"];
+      const learningPlans = [
+        "2-week guided ramp with weekly checkpoints",
+        "3-session mentorship plan",
+        "4-week paired project learning plan",
+        "weekly upskilling sprint with a progress review"
+      ];
       const seed = hashSeed(parsed.text + "|" + parsed.role + "|" + parsed.project);
 
       return Array.from({ length: parsed.count }).map((_, i) => {
@@ -878,7 +886,12 @@
           fit,
           readiness: readiness[(seed + i) % readiness.length],
           gaps: chosenGaps.length ? chosenGaps : ["none identified"],
-          action: parsed.actions.includes("schedule") ? actions[(seed + i) % actions.length] : "profile shortlisted"
+          action: parsed.actions.includes("schedule") ? actions[(seed + i) % actions.length] : "profile shortlisted",
+          compatibility: fit >= 92 ? "high compatibility" : fit >= 84 ? "good compatibility" : "conditional compatibility",
+          availability: availability[(seed + i) % availability.length],
+          conflict: conflicts[(seed + i) % conflicts.length],
+          learningPlan: learningPlans[(seed + i) % learningPlans.length],
+          progress: "baseline set; biweekly evaluation scheduled"
         };
       });
     }
@@ -951,16 +964,16 @@
       const orchestratorActive = stage === 1;
       const orchestratorDone = stage >= 2;
       const specialistActive = stage >= 3;
-      const specialistDone = stage >= 6;
-      const verificationActive = stage === 6;
-      const verificationDone = stage >= 7;
+      const specialistDone = stage >= 9;
+      const verificationActive = stage === 9;
+      const verificationDone = stage >= 10;
       const firstPulse = stage >= 2;
-      const secondPulse = stage >= 6;
-      const toolPulse = stage >= 3 && stage < 6;
+      const secondPulse = stage >= 8;
+      const toolPulse = stage >= 3 && stage < 8;
 
       const orchestratorStatus = stage <= 0 ? "Standing by" : stage === 1 ? "Parsing intent" : "Goal defined";
-      const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 6 ? "Processing task" : "Synthesis complete";
-      const verificationStatus = stage < 6 ? "Pending" : stage === 6 ? "Verifying" : "Complete";
+      const specialistStatus = stage < 3 ? "Awaiting handoff" : stage < 9 ? "Processing task" : "Synthesis complete";
+      const verificationStatus = stage < 9 ? "Pending" : stage === 9 ? "Verifying" : "Complete";
 
       return (
         <div className="pipeline-stage fade-in">
@@ -1003,9 +1016,13 @@
                 </div>
 
                 <div className="tool-row">
-                  <div className={`tool-pill ${activeTool === "matcher" ? "active" : ""} ${completedTools.includes("matcher") ? "done" : ""}`}>Skill Graph Matcher</div>
-                  <div className={`tool-pill ${activeTool === "registry" ? "active" : ""} ${completedTools.includes("registry") ? "done" : ""}`}>Internal Mobility Registry</div>
-                  <div className={`tool-pill ${activeTool === "calendar" ? "active" : ""} ${completedTools.includes("calendar") ? "done" : ""}`}>Calendar &amp; Offer Synthesizer</div>
+                  <div className={`tool-pill ${activeTool === "profile" ? "active" : ""} ${completedTools.includes("profile") ? "done" : ""}`}>Profile Analysis</div>
+                  <div className={`tool-pill ${activeTool === "gaps" ? "active" : ""} ${completedTools.includes("gaps") ? "done" : ""}`}>Skill Gap Analysis</div>
+                  <div className={`tool-pill ${activeTool === "matcher" ? "active" : ""} ${completedTools.includes("matcher") ? "done" : ""}`}>Intelligent Matching</div>
+                  <div className={`tool-pill ${activeTool === "conflicts" ? "active" : ""} ${completedTools.includes("conflicts") ? "done" : ""}`}>Conflict Resolution</div>
+                  <div className={`tool-pill ${activeTool === "learning" ? "active" : ""} ${completedTools.includes("learning") ? "done" : ""}`}>Learning Plan</div>
+                  <div className={`tool-pill ${activeTool === "execution" ? "active" : ""} ${completedTools.includes("execution") ? "done" : ""}`}>Autonomous Execution</div>
+                  <div className={`tool-pill ${activeTool === "progress" ? "active" : ""} ${completedTools.includes("progress") ? "done" : ""}`}>Progress Evaluation</div>
                 </div>
               </div>
 
@@ -1060,7 +1077,9 @@
                   <div className="candidate-head">
                     <div>
                       <div className="candidate-name">{titleCase(candidate.name)}</div>
-                      <div className="candidate-meta">{titleCase(candidate.role)} · {cap(candidate.readiness)}</div>
+                      <div className="candidate-meta">
+                        {titleCase(candidate.role)} · {cap(candidate.readiness)} · {cap(candidate.availability || "availability pending")} · {cap(candidate.compatibility || "compatibility pending")}
+                      </div>
                     </div>
                     <div className="badge-row">
                       <div className="fit-badge">Skill fit {candidate.fit}%</div>
@@ -1071,6 +1090,10 @@
                   <div className="gaps-line">
                     <span className="gaps-key">Skill gaps — </span>
                     {(candidate.gaps || []).map(cap).join(" · ")}
+                  </div>
+                  <div className="gaps-line">
+                    <span className="gaps-key">Conflict — </span>
+                    {cap(candidate.conflict || "schedule review pending")} · <span className="gaps-key">Learning plan — </span>{cap(candidate.learningPlan || "baseline plan pending")} · <span className="gaps-key">Progress — </span>{cap(candidate.progress || "evaluation scheduled")}
                   </div>
                 </div>
               ))}
@@ -1146,7 +1169,8 @@
                 : `Share the shortlisted profiles with the ${localParsed.project} stakeholders`,
               localParsed.actions.includes("schedule")
                 ? "Send intro sync invitations and track responses"
-                : "Review allocation priority with the project lead"
+                : "Review allocation priority with the project lead",
+              "Create the first simulated learning session and schedule a progress check"
             ],
             confidence: 90 + (hashSeed(text) % 8),
             thought: `Deconstructing task for ${localParsed.project} and routing to the talent exchange sub-agent`
@@ -1164,31 +1188,56 @@
         if (!(await step(720))) return;
 
         setStage(3);
-        setActiveTool("matcher");
-        setThought("Calling skill graph matcher");
-        if (!(await step(850))) return;
-        setCompletedTools(["matcher"]);
+        setActiveTool("profile");
+        setThought("Analyzing employee profiles, skills, learning needs, and availability");
+        if (!(await step(620))) return;
+        setCompletedTools(["profile"]);
         setActiveTool(null);
-        if (!(await step(250))) return;
+        if (!(await step(220))) return;
 
         setStage(4);
-        setActiveTool("registry");
-        setThought("Querying internal mobility registry");
-        if (!(await step(820))) return;
-        setCompletedTools(["matcher", "registry"]);
+        setActiveTool("gaps");
+        setThought("Identifying skill gaps and complementary expertise");
+        if (!(await step(650))) return;
+        setCompletedTools(["profile", "gaps"]);
         setActiveTool(null);
-        if (!(await step(250))) return;
+        if (!(await step(220))) return;
 
         setStage(5);
-        setActiveTool("calendar");
-        setThought("Synthesizing calendar and offer actions");
-        if (!(await step(900))) return;
-        setCompletedTools(["matcher", "registry", "calendar"]);
+        setActiveTool("matcher");
+        setThought("Matching complementary participants and calculating compatibility");
+        if (!(await step(700))) return;
+        setCompletedTools(["profile", "gaps", "matcher"]);
         setActiveTool(null);
-        if (!(await step(250))) return;
+        if (!(await step(220))) return;
 
         setStage(6);
-        setThought("Verifying fit, availability, and next actions");
+        setActiveTool("conflicts");
+        setThought("Resolving scheduling conflicts and unavailable participants");
+        if (!(await step(650))) return;
+        setCompletedTools(["profile", "gaps", "matcher", "conflicts"]);
+        setActiveTool(null);
+        if (!(await step(220))) return;
+
+        setStage(7);
+        setActiveTool("learning");
+        setThought("Generating objectives and session durations for each learning plan");
+        if (!(await step(650))) return;
+        setCompletedTools(["profile", "gaps", "matcher", "conflicts", "learning"]);
+        setActiveTool(null);
+        if (!(await step(220))) return;
+
+        setStage(8);
+        setActiveTool("execution");
+        setThought("Creating simulated sessions, updating records, and preparing invitations");
+        if (!(await step(650))) return;
+        setCompletedTools(["profile", "gaps", "matcher", "conflicts", "learning", "execution"]);
+        setActiveTool(null);
+        if (!(await step(220))) return;
+
+        setStage(9);
+        setActiveTool("progress");
+        setThought("Evaluating readiness and scheduling follow-up or alternative matches");
 
         const reasoning = await reasoningPromise;
         if (runRef.current !== myRun) return;
@@ -1211,8 +1260,10 @@
           confidence: reasoning && reasoning.confidence ? reasoning.confidence : 94,
           notice
         });
-        setThought("Workflow complete — output package ready");
-        setStage(7);
+        setThought("Workflow complete — profile, plan, execution, and progress package ready");
+        setCompletedTools(["profile", "gaps", "matcher", "conflicts", "learning", "execution", "progress"]);
+        setActiveTool(null);
+        setStage(10);
 
         if (!(await step(420))) return;
         if (runRef.current !== myRun) return;

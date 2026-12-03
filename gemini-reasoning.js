@@ -63,13 +63,19 @@
     const rawCandidates = Array.isArray(raw && raw.candidates) ? raw.candidates : [];
     let candidates = rawCandidates.slice(0, parsed.count).map((c, i) => {
       const gaps = Array.isArray(c && c.gaps) ? c.gaps.map(clean).filter(Boolean) : [];
+      const fit = Math.min(99, Math.max(60, parseInt(c && c.fit, 10) || (92 - i)));
       return {
         name: clean((c && c.name) || ("candidate " + (i + 1))),
         role: clean((c && c.role) || parsed.role),
-        fit: Math.min(99, Math.max(60, parseInt(c && c.fit, 10) || (92 - i))),
+        fit,
         readiness: clean((c && c.readiness) || "ready with guided ramp"),
         gaps: gaps.length ? gaps.slice(0, 3) : ["none identified"],
-        action: clean((c && c.action) || "profile shortlisted")
+        action: clean((c && c.action) || "profile shortlisted"),
+        compatibility: clean((c && c.compatibility) || (fit >= 92 ? "high compatibility" : fit >= 84 ? "good compatibility" : "conditional compatibility")),
+        availability: clean((c && c.availability) || "available next week"),
+        conflict: clean((c && c.conflict) || "no scheduling conflict"),
+        learningPlan: clean((c && c.learningPlan) || "3-session mentorship plan"),
+        progress: clean((c && c.progress) || "baseline set; biweekly evaluation scheduled")
       };
     });
 
@@ -114,8 +120,8 @@
       "{",
       '  "thought": "short orchestration thought",',
       '  "parsed": { "count": 4, "role": "backend engineer", "project": "fintech cloud migration", "actions": ["match","assess","schedule"] },',
-      '  "candidates": [ { "name": "alex mercer", "role": "backend engineer", "fit": 96, "readiness": "ready now", "gaps": ["cloud observability"], "action": "intro sync proposed" } ],',
-      '  "nextActions": ["confirm top matches with project lead"],',
+      '  "candidates": [ { "name": "alex mercer", "role": "backend engineer", "fit": 96, "readiness": "ready now", "gaps": ["cloud observability"], "action": "intro sync proposed", "compatibility": "high compatibility", "availability": "available next week", "conflict": "no scheduling conflict", "learningPlan": "3-session mentorship plan", "progress": "baseline set; biweekly evaluation scheduled" } ],',
+      '  "nextActions": ["confirm top matches with project lead", "send simulated session invitations", "track progress with biweekly evaluation"],',
       '  "confidence": 96',
       "}",
       "rules:",
@@ -123,6 +129,8 @@
       "- candidates length must equal count",
       "- infer role and project from the command; do not default to fintech cloud migration unless the command says so",
       "- tailor gaps, readiness, and actions to the command intent",
+      "- include availability and conflict resolution for every candidate",
+      "- include a structured learningPlan and progress status for every candidate",
       "- produce varied realistic candidate names and fit scores",
       "- keep output realistic and concise",
       "user command:",

@@ -87,6 +87,13 @@
       padding: 56px 26px;
     }
 
+    .workflow-results {
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 42px;
+    }
+
     .top-header {
       flex: 0 0 auto;
       width: 100%;
@@ -1246,9 +1253,6 @@
         setActiveTool(null);
         setStage(10);
 
-        if (!(await step(420))) return;
-        if (runRef.current !== myRun) return;
-        setView("result");
       };
 
       const newTask = () => {
@@ -1273,7 +1277,7 @@
           )}
 
           {view === "running" && (
-            <main className="stage-viewport">
+            <main className={`stage-viewport${result ? " workflow-results" : ""}`}>
               <PipelineStage
                 stage={stage}
                 activeTool={activeTool}
@@ -1281,12 +1285,9 @@
                 thought={thought}
                 parsed={parsed}
               />
-            </main>
-          )}
-
-          {view === "result" && result && parsed && (
-            <main className="stage-viewport">
-              <ResultStage result={result} parsed={parsed} onNewTask={newTask} />
+              {result && parsed && (
+                <ResultStage result={result} parsed={parsed} onNewTask={newTask} />
+              )}
             </main>
           )}
         </div>

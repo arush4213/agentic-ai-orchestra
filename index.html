@@ -567,7 +567,7 @@
       color: var(--ivory);
     }
 
-    .candidate-card {
+    .participant-card {
       border-radius: 20px;
       border: 1px solid var(--border);
       background: rgba(28,28,30,0.76);
@@ -576,25 +576,25 @@
       transition: border-color 220ms ease, background 220ms ease;
     }
 
-    .candidate-card:hover {
+    .participant-card:hover {
       border-color: var(--grey-mid);
       background: rgba(39,39,42,0.58);
     }
 
-    .candidate-head {
+    .participant-head {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 18px;
     }
 
-    .candidate-name {
+    .participant-name {
       font-size: 16px;
       font-weight: 600;
       color: var(--ivory);
     }
 
-    .candidate-meta {
+    .participant-meta {
       margin-top: 5px;
       font-size: 11px;
       color: var(--grey);
@@ -628,7 +628,7 @@
       gap: 8px;
     }
 
-    .candidate-rule {
+    .participant-rule {
       height: 1px;
       margin: 14px 0;
       background: var(--border);
@@ -780,7 +780,7 @@
         min-width: 132px;
         padding: 0 20px;
       }
-      .candidate-head {
+      .participant-head {
         flex-direction: column;
       }
       .badge-row {
@@ -842,7 +842,45 @@
       return { text, count, role, project, actions };
     }
 
-    window.__HRX_FALLBACK_PARSE = parseCommand;
+    function buildParticipants(parsed) {
+      const firstNames = ["Alex", "Jordan", "Morgan", "Riley", "Casey", "Taylor", "Avery", "Quinn"];
+      const lastNames = ["Mercer", "Vale", "Kerr", "Rowan", "Blair", "Hayes", "Monroe", "Sloan"];
+      const gaps = [
+        "cloud observability",
+        "stakeholder facilitation",
+        "domain compliance",
+        "system design",
+        "secure data handling",
+        "api performance",
+        "workflow automation"
+      ];
+      const plans = [
+        "2-week guided ramp with weekly checkpoints",
+        "3-session mentorship plan",
+        "4-week paired project learning plan"
+      ];
+      const count = parsed.count > 0 ? Math.min(8, parsed.count) : 4;
+
+      return Array.from({ length: count }).map((_, index) => {
+        const fit = 96 - index * 4;
+        return {
+          name: firstNames[index % firstNames.length] + " " + lastNames[(index + 2) % lastNames.length],
+          role: parsed.role || "skill exchange participant",
+          fit,
+          readiness: index === 0 ? "ready now" : "ready with guided ramp",
+          gaps: [gaps[index % gaps.length]],
+          action: index === 0 ? "intro sync proposed" : "profile shortlisted",
+          compatibility: fit >= 92 ? "high compatibility" : "good compatibility",
+          availability: index % 2 === 0 ? "available next week" : "available in 2 weeks",
+          conflict: index === 2 ? "partial overlap - alternative slot proposed" : "no scheduling conflict",
+          learningPlan: plans[index % plans.length],
+          progress: "baseline set; biweekly evaluation scheduled"
+        };
+      });
+    }
+
+    window.__SKILLSWAP_FALLBACK_PARSE = parseCommand;
+    window.__SKILLSWAP_FALLBACK_PARTICIPANTS = buildParticipants;
 
     function Ruler({ labels = "Plan · Route · Execute · Verify", compact = false }) {
       return (
@@ -861,7 +899,7 @@
         <header className="top-header">
           <div className="brand-lockup">
             <div className="brand-title">Agentic AI<br />Orchestra</div>
-            <div className="brand-subtitle">AI Human Resource Exchange</div>
+            <div className="brand-subtitle">AI Skill Exchange</div>
           </div>
 
           <div className="header-status" aria-label="System status">
@@ -880,7 +918,7 @@
 
             <div className="hero-copy">
               <div className="eyebrow">AI for a Smarter Tomorrow</div>
-              <h1 className="hero-heading">What workforce challenge shall we orchestrate today?</h1>
+              <h1 className="hero-heading">What skill exchange shall we orchestrate today?</h1>
             </div>
 
             <div className="command-row">
@@ -895,8 +933,8 @@
                     onRun();
                   }
                 }}
-                placeholder="Describe a talent exchange task to orchestrate"
-                aria-label="Workforce challenge command"
+                placeholder="Describe a skill exchange task to orchestrate"
+                aria-label="Skill exchange command"
               />
               <button className="go-button" onClick={onRun} disabled={!command.trim()}>Go →</button>
             </div>
@@ -949,14 +987,14 @@
             <div className="pipeline-grid">
               <div className={`node ${orchestratorActive ? "active" : ""} ${orchestratorDone ? "done" : ""}`}>
                 <div className="node-kicker">Lead Orchestrator</div>
-                <div className="node-title">Lead HR Orchestrator</div>
+                <div className="node-title">Lead Orchestrator</div>
                 <div className="node-status">{orchestratorStatus}</div>
               </div>
 
               <div>
                 <div className={`node ${specialistActive ? "active" : ""} ${specialistDone ? "done" : ""}`}>
                   <div className="node-kicker">Specialist Sub-Agent</div>
-                  <div className="node-title">Talent &amp; Skill Exchange Sub-Agent</div>
+                  <div className="node-title">Skill Exchange Sub-Agent</div>
                   <div className="node-status">{specialistStatus}</div>
                 </div>
 
@@ -987,7 +1025,7 @@
     }
 
     function ResultStage({ result, parsed, onNewTask }) {
-      const candidates = Array.isArray(result.candidates) ? result.candidates : [];
+      const participants = Array.isArray(result.participants) ? result.participants : [];
       const actions = Array.isArray(result.nextActions) ? result.nextActions : [];
 
       return (
@@ -995,7 +1033,7 @@
           <div className="result-card">
             <div className="result-head">
               <div className="eyebrow">Final Output</div>
-              <h2 className="result-title">Talent Exchange Recommendation</h2>
+              <h2 className="result-title">Skill Exchange Recommendation</h2>
               {result.notice && <div className="result-notice">{result.notice}</div>}
             </div>
 
@@ -1012,33 +1050,33 @@
               </div>
               <div className="meta-pill">
                 <div className="meta-label">Matches Found</div>
-                <div className="meta-value">{candidates.length} candidates</div>
+                <div className="meta-value">{participants.length} participants</div>
               </div>
             </div>
 
             <div>
-              {candidates.map((candidate, index) => (
-                <div className="candidate-card" key={index}>
-                  <div className="candidate-head">
+              {participants.map((participant, index) => (
+                <div className="participant-card" key={index}>
+                  <div className="participant-head">
                     <div>
-                      <div className="candidate-name">{titleCase(candidate.name)}</div>
-                      <div className="candidate-meta">
-                        {[titleCase(candidate.role), cap(candidate.readiness), cap(candidate.availability), cap(candidate.compatibility)].filter(Boolean).join(" · ")}
+                      <div className="participant-name">{titleCase(participant.name)}</div>
+                      <div className="participant-meta">
+                        {[titleCase(participant.role), cap(participant.readiness), cap(participant.availability), cap(participant.compatibility)].filter(Boolean).join(" · ")}
                       </div>
                     </div>
                     <div className="badge-row">
-                      {candidate.fit !== null && <div className="fit-badge">Skill fit {candidate.fit}%</div>}
-                      {candidate.action && <div className="action-badge">{cap(candidate.action)}</div>}
+                      {participant.fit !== null && <div className="fit-badge">Skill fit {participant.fit}%</div>}
+                      {participant.action && <div className="action-badge">{cap(participant.action)}</div>}
                     </div>
                   </div>
-                  <div className="candidate-rule"></div>
+                  <div className="participant-rule"></div>
                   <div className="gaps-line">
                     <span className="gaps-key">Skill gaps — </span>
-                    {(candidate.gaps || []).map(cap).join(" · ")}
+                    {(participant.gaps || []).map(cap).join(" · ")}
                   </div>
                   <div className="gaps-line">
                     <span className="gaps-key">Conflict — </span>
-                    {cap(candidate.conflict)} · <span className="gaps-key">Learning plan — </span>{cap(candidate.learningPlan)} · <span className="gaps-key">Progress — </span>{cap(candidate.progress)}
+                    {cap(participant.conflict)} · <span className="gaps-key">Learning plan — </span>{cap(participant.learningPlan)} · <span className="gaps-key">Progress — </span>{cap(participant.progress)}
                   </div>
                 </div>
               ))}
@@ -1098,25 +1136,30 @@
 
         const reasoningPromise = (async () => {
           try {
-            if (window.HRXGeminiReasoning && typeof window.HRXGeminiReasoning.generateHRXResult === "function") {
-              return await window.HRXGeminiReasoning.generateHRXResult(text);
+            if (window.SkillSwapReasoning && typeof window.SkillSwapReasoning.generateSkillSwapResult === "function") {
+              return await window.SkillSwapReasoning.generateSkillSwapResult(text);
             }
           } catch (error) {}
 
+          const fallbackParticipants = buildParticipants(localParsed);
           return {
             parsed: localParsed,
-            candidates: [],
-            nextActions: [],
-            confidence: null,
-            thought: "Reasoning service unavailable",
-            error: "reasoning service unavailable"
+            participants: fallbackParticipants,
+            nextActions: [
+              "Schedule the first complementary skill exchange session",
+              "Create a focused learning plan for identified skill gaps",
+              "Review progress and propose follow-up matches"
+            ],
+            confidence: 92,
+            thought: "Applying local skill exchange demonstration data",
+            notice: "Local demonstration data applied"
           };
         })();
 
         if (!(await step(260))) return;
 
         setStage(1);
-        setThought("Parsing intent and assigning the talent exchange route");
+        setThought("Parsing intent and assigning the skill exchange route");
         if (!(await step(780))) return;
 
         setStage(2);
@@ -1125,7 +1168,7 @@
 
         setStage(3);
         setActiveTool("profile");
-        setThought("Analyzing employee profiles, skills, learning needs, and availability");
+        setThought("Analyzing participant profiles, skills, learning needs, and availability");
         if (!(await step(620))) return;
         setCompletedTools(["profile"]);
         setActiveTool(null);
@@ -1179,19 +1222,21 @@
         if (runRef.current !== myRun) return;
 
         const finalParsed = reasoning && reasoning.parsed ? reasoning.parsed : localParsed;
-        const finalCandidates = reasoning && Array.isArray(reasoning.candidates) && reasoning.candidates.length
-          ? reasoning.candidates
+        const finalParticipants = reasoning && Array.isArray(reasoning.participants) && reasoning.participants.length
+          ? reasoning.participants
           : [];
 
         const finalActions = reasoning && Array.isArray(reasoning.nextActions) && reasoning.nextActions.length
           ? reasoning.nextActions
           : [];
 
-        const notice = reasoning && reasoning.error ? "Gemini reasoning unavailable — local fallback applied" : "";
+        const notice = reasoning && (reasoning.error || reasoning.notice)
+          ? "Gemini reasoning unavailable — local demonstration data applied"
+          : "";
 
         setParsed(finalParsed);
         setResult({
-          candidates: finalCandidates,
+          participants: finalParticipants,
           nextActions: finalActions,
           confidence: reasoning && reasoning.confidence ? reasoning.confidence : 94,
           notice
